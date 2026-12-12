@@ -2,4 +2,8 @@
 headless = true
 
 [theme]
-primaryColor = "#3b5bdb"
+base = "light"
+primaryColor = "#0b8fb3"
+backgroundColor = "#fbfdfe"
+secondaryBackgroundColor = "#eef6f9"
+textColor = "#16323d"
