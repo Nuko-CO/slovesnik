@@ -46,6 +46,8 @@ header[data-testid="stHeader"] { background:transparent; }
 [data-testid="stHeaderActionElements"], [data-testid="stToolbar"] { display:none; }
 .stElementContainer:has(iframe[title*="streamlit_js_eval"]) { height:0; min-height:0; margin:0; overflow:hidden; position:absolute; }
 .block-container { padding-top:2.2rem; max-width:1120px; }
+.st-key-topbar { background:#fff; border:1px solid var(--line); border-radius:14px; padding:6px 10px; margin-bottom:14px; }
+.st-key-topbar .stButton > button { min-height:2.3rem; }
 h1, h2, h3, h4 { color:var(--ink); letter-spacing:-.015em; }
 .mi { font-family:'Material Symbols Rounded'; font-weight:normal; font-style:normal; font-size:20px; line-height:1;
       display:inline-block; vertical-align:middle; -webkit-font-feature-settings:'liga'; font-feature-settings:'liga'; }
@@ -184,6 +186,10 @@ figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgb
   .st-key-mnav [data-testid="stColumn"] { min-width:max-content !important; flex:0 0 auto !important; width:auto !important; }
   .st-key-mnav .stButton > button { min-height:2.3rem; padding:2px 12px; border-radius:999px; font-size:.85rem; }
   .ptitle { font-size:1.45rem; } .hero h1 { font-size:1.6rem; } .hero .in { padding:20px; } .hero { min-height:220px; }
+  .st-key-topbar [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
+  .st-key-topbar [data-testid="stColumn"] { min-width:0 !important; width:auto !important; }
+  .st-key-topbar [data-testid="stColumn"]:nth-child(2) { display:none; }
+  .st-key-topbar [data-testid="stColumn"]:not(:nth-child(2)) { flex:1 1 0 !important; }
   .card { padding:16px; } .card h2 { font-size:1.6rem; } .wc, .trio { grid-template-columns:1fr; }
   .sec img, .sec .noimg { aspect-ratio:auto; height:150px; } .sec .b div { min-height:0; }
   .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
@@ -275,9 +281,21 @@ def visual(path, alt):
 
 
 def go(page, **values):
+    """Переход с запоминанием истории, чтобы кнопка «Назад» возвращала туда, откуда пришёл."""
+    if page != ss.page:
+        ss.hist = (ss.get("hist", []) + [ss.page])[-30:]
     ss.page = page
     for k, v in values.items():
         ss[k] = v
+
+
+def go_back():
+    if ss.page == "phrases" and ss.get("phrase_open"):
+        ss.pop("phrase_open")
+        return
+    hist = ss.get("hist", [])
+    ss.page = hist.pop() if hist else "home"
+    ss.hist = hist
 
 
 def ai(fn, *args, spinner="Көпір думает…", **kw):
@@ -299,6 +317,20 @@ def safe_input(text):
     if err:
         st.warning(err)
     return err is None
+
+
+def msg_actions(text):
+    """Под ответом ИИ: «Копировать» и «Слушать», как в чатах-ассистентах."""
+    components.html(f"""<style>@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded&display=block');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@500&display=swap');
+body{{margin:0;font-family:Inter,sans-serif}} button{{background:none;border:none;color:#64748B;font-size:13px;cursor:pointer;
+display:inline-flex;align-items:center;gap:4px;padding:4px 8px;border-radius:8px;font-family:Inter,sans-serif}}
+button:hover{{background:#EEF2FF;color:#4F46E5}} span{{font-family:'Material Symbols Rounded';font-size:17px}}</style>
+<button id="c"><span>content_copy</span>Копировать</button><button id="l"><span>volume_up</span>Слушать</button>
+<script>const t={json.dumps(text)};
+document.getElementById('c').onclick=e=>{{navigator.clipboard.writeText(t);e.currentTarget.lastChild.textContent='Скопировано';}};
+document.getElementById('l').onclick=()=>{{const u=new SpeechSynthesisUtterance(t.replace(/[*_#>`]/g,''));u.lang='ru-RU';u.rate=.9;
+speechSynthesis.cancel();speechSynthesis.speak(u);}};</script>""", height=34)
 
 
 def speak(text):
@@ -1061,6 +1093,8 @@ def page_assistant():
                 st.caption("Тип запроса: " + brain.INTENTS[m["intent"]])
             st.markdown(m["text"])
             if m["role"] == "model":
+                msg_actions(m["text"])
+            if m["role"] == "model":
                 feedback(f"chat_{i}", "помощник")
     with st.container(key="quick"):
         for col, (label, ex), icon in zip(st.columns(len(QUICK)), QUICK, QUICK_ICONS):
@@ -1146,6 +1180,15 @@ with st.container(key="mnav"):
     for col, (pid, label) in zip(st.columns(len(MOBILE)), MOBILE.items()):
         col.button(label, key="m_" + pid, icon=f":material/{PAGES[pid][1]}:", on_click=go, args=(pid,),
                    type="primary" if ss.page == pid else "secondary")
+
+with st.container(key="topbar"):
+    c1, c2, c3 = st.columns([1.3, 6, 1.6], vertical_alignment="center")
+    if ss.page != "home":
+        c1.button("Назад", key="back", icon=":material/arrow_back:", on_click=go_back, width="stretch")
+    c2.markdown(f'<div class="crumbs" style="color:#334155">{mi("verified_user", 18, "#059669")} '
+                f'Школа с нерусским языком обучения (Қазақстан)</div>', unsafe_allow_html=True)
+    if ss.page != "home":
+        c3.button("На главную", key="tohome", icon=":material/home:", on_click=go, args=("home",), width="stretch")
 
 PAGES.get(ss.page, PAGES["home"])[2]()
 st.markdown('<div class="note">СӨЗ КӨПІРІ — учебный прототип. ИИ может ошибаться: проверяй ответы с учителем. '
