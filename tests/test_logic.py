@@ -177,3 +177,57 @@ def test_word_card_strips_kz_prefix(monkeypatch):
         "kz": "Қазақша: шынайылық", "simple": "…", "example": "…", "syn": None})
     card, err = brain.word_card("искренность")
     assert err is None and card["kz"] == "шынайылық" and card["syn"] == []
+
+
+# ---------- картинки ----------
+
+import io  # noqa: E402
+
+from PIL import Image  # noqa: E402
+
+import images  # noqa: E402
+
+
+def test_every_base_item_has_prompt():
+    names = {w["word"] for w in kb.WORDS} | {p["phrase"] for p in kb.PHRASES} | {s["title"] for s in kb.SITUATIONS}
+    assert names == set(images.BY_RU)
+
+
+def test_crop_removes_watermark_strip():
+    buf = io.BytesIO()
+    Image.new("RGB", (640, 480 + images.MARK), "white").save(buf, "JPEG")
+    out = Image.open(io.BytesIO(images._crop(buf.getvalue(), 480)))
+    assert out.size == (640, 480)
+
+
+def test_draw_reports_busy(monkeypatch):
+    class R:
+        status_code, headers, content = 402, {"content-type": "application/json"}, b"{}"
+    monkeypatch.setattr(images.requests, "get", lambda *a, **k: R())
+    with pytest.raises(images.ImageError, match="занят"):
+        images.draw("a cat")
+
+
+def test_picture_scene_refuses(monkeypatch):
+    monkeypatch.setattr(brain, "generate", lambda *a, **k: {"ok": False, "scene": ""})
+    scene, err = brain.picture_scene("казино")
+    assert scene is None and err
+
+
+def test_categories_cover_base():
+    assert set(kb.WORD_CAT) == {w["word"] for w in kb.WORDS}
+    assert set(kb.PHRASE_CAT) == {p["phrase"] for p in kb.PHRASES}
+    assert set(kb.WORD_CATEGORIES) == {"Чувства", "Характер", "Природа", "Школа", "Семья", "Повседневная жизнь"}
+
+
+def test_old_progress_file_still_loads():
+    old = pr.new()
+    del old["saved"]
+    assert pr.load(json.dumps(old))["saved"] == []
+
+
+def test_save_word_once():
+    p = pr.new()
+    pr.save_word(p, "отважный")
+    pr.save_word(p, "отважный")
+    assert p["saved"] == ["отважный"] and p["xp"] == 2

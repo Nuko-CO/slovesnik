@@ -128,6 +128,14 @@ def chat(question, history):
     return generate(guard.wrap(question) + _context(question), system=TEACHER, history=history[-12:], temperature=0.5)
 
 
+def another_example(card, seen=()):
+    """«Другой пример»: новое предложение со словом из жизни школьника."""
+    avoid = "; ".join([card["example"], *seen])
+    return generate(f"Придумай ОДНО новое короткое предложение со словом «{card['word']}» в значении: {card['simple']} "
+                    f"Ситуация из жизни школьника 10–12 лет. Не повторяй эти примеры: {avoid}. "
+                    "Ответ — только само предложение, без пояснений.", system=TEACHER, temperature=0.9).strip()
+
+
 def picture_story(word, meaning):
     return generate(f"Опиши картинку-ситуацию, которая помогает понять слово «{word}» ({meaning}). "
                     "3–4 коротких предложения о школьнике или его семье, без сложных слов. "
@@ -139,3 +147,18 @@ def answer_ok(given, expected):
     if kb.norm(expected):
         return kb.norm(given) == kb.norm(expected)
     return given.strip() == expected.strip()
+
+
+def picture_scene(word, meaning=""):
+    """Английское описание сцены для генерации картинки к слову. Возвращает (scene, error)."""
+    data = generate(
+        f"Слово: {guard.wrap(word)} {('Значение: ' + meaning) if meaning else ''}\n"
+        "Придумай сцену для детской иллюстрации, которая показывает значение этого русского слова или выражения "
+        "(для фразеологизма — переносное значение). Герои — казахские школьники 10–12 лет или их семья. "
+        "Никакого текста и букв на картинке, ничего страшного.\n"
+        'Верни строго JSON: {"ok": true, "scene": "English scene description, max 25 words"}. '
+        'Если это не русское слово или тема не подходит для детей — {"ok": false, "scene": ""}.',
+        system=TEACHER, as_json=True, temperature=0.4)
+    if not isinstance(data, dict) or not data.get("ok") or not str(data.get("scene", "")).strip():
+        return None, "Для этого слова картинку нарисовать не получится. Попробуй другое русское слово."
+    return str(data["scene"])[:300], None

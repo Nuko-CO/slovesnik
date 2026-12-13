@@ -11,17 +11,20 @@ LEVELS = [(0, "Новичок · Бастаушы"), (60, "Исследоват�
 
 ACHIEVEMENTS = [
     ("first_word", "🌱 Первое слово", lambda p: len(p["words"]) >= 1),
-    ("ten_words", "📚 10 слов в маршруте", lambda p: len(p["words"]) >= 10),
+    ("ten_words", "📚 Первые 10 слов", lambda p: len(p["words"]) >= 10),
     ("mastered5", "⭐ 5 освоенных слов", lambda p: len(mastered(p)) >= 5),
     ("phrase", "🧩 Первый фразеологизм", lambda p: len(p["phrases"]) >= 1),
+    ("phrase_pro", "🎓 Знаток фразеологизмов", lambda p: sum(f["ok"] > 0 for f in p["phrases"].values()) >= 5),
     ("speech3", "🗣️ 3 речевых задания", lambda p: sum(e["section"] == "speech" for e in p["exercises"]) >= 3),
+    ("sentences", "✍️ Мастер предложений", lambda p: sum(e["section"] in ("speech", "dictionary", "phrases")
+                                                       and e["score"] >= 4 for e in p["exercises"]) >= 5),
     ("perfect", "🏅 Текст без ошибок", lambda p: any(e["section"] == "speech" and e["score"] == e["max"]
                                                     for e in p["exercises"])),
 ]
 
 
 def new():
-    return {"version": 1, "words": {}, "phrases": {}, "exercises": [], "mistake_types": {}, "xp": 0}
+    return {"version": 1, "words": {}, "phrases": {}, "exercises": [], "mistake_types": {}, "xp": 0, "saved": []}
 
 
 def _word(p, word):
@@ -53,6 +56,13 @@ def exercise(p, section, score, max_score, title="", mistake_types=()):
     for t in mistake_types:
         p["mistake_types"][t] = p["mistake_types"].get(t, 0) + 1
     p["xp"] += 4 * score
+
+
+def save_word(p, word):
+    """«Добавить в мой словарь»: личный список слов ученика."""
+    if word not in p["saved"]:
+        p["saved"].append(word)
+        p["xp"] += 2
 
 
 def mastered(p):
@@ -94,6 +104,8 @@ def load(raw):
     if not isinstance(data, dict) or data.get("version") != 1:
         raise ValueError("Это не файл прогресса СӨЗ КӨПІРІ.")
     for key, default in base.items():
-        if not isinstance(data.get(key), type(default)):
+        # поля, появившиеся в новых версиях, в старых файлах просто отсутствуют
+        data.setdefault(key, default)
+        if not isinstance(data[key], type(default)):
             raise ValueError("Файл прогресса повреждён.")
     return data

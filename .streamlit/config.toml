@@ -3,7 +3,13 @@ headless = true
 
 [theme]
 base = "light"
-primaryColor = "#0b8fb3"
-backgroundColor = "#fbfdfe"
-secondaryBackgroundColor = "#eef6f9"
-textColor = "#16323d"
+primaryColor = "#12876F"
+backgroundColor = "#FFFBF3"
+secondaryBackgroundColor = "#F6F1E6"
+textColor = "#23313F"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+baseRadius = "12px"
+
+[theme.sidebar]
+backgroundColor = "#FFFBF3"

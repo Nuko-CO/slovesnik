@@ -1,6 +1,7 @@
 """Проверенная база знаний СӨЗ КӨПІРІ и поиск по ней."""
 import re
 
+from kb.categories import PHRASE_CATEGORIES, WORD_CATEGORIES
 from kb.mistakes import MISTAKES
 from kb.phrases import PHRASES
 from kb.speech import LEVELS, SITUATIONS
@@ -9,6 +10,8 @@ from kb.words import WORDS
 WORD_INDEX = {w["word"]: w for w in WORDS}
 PHRASE_INDEX = {p["phrase"]: p for p in PHRASES}
 MISTAKE_INDEX = {m["id"]: m for m in MISTAKES}
+WORD_CAT = {w: c for c, ws in WORD_CATEGORIES.items() for w in ws}
+PHRASE_CAT = {p: c for c, ps in PHRASE_CATEGORIES.items() for p in ps}
 
 
 def norm(text):
