@@ -18,8 +18,8 @@ import kb
 import progress as pr
 from llm import LLMError
 
-st.set_page_config(page_title="СӨЗ КӨПІРІ — Мост слов", page_icon="📗", layout="wide",
-                   initial_sidebar_state="collapsed")
+st.set_page_config(page_title="СӨЗ КӨПІРІ — Мост слов", page_icon=":material/menu_book:", layout="wide",
+                   initial_sidebar_state="expanded")
 
 ss = st.session_state
 ss.setdefault("page", "home")
@@ -33,135 +33,183 @@ AI_LIMIT = 80
 DAILY_GOAL = 5
 STORE = "soz_kopiri_progress"
 
-# Палитра: мятный, молочный, светло-жёлтый, нежно-голубой. Мятный для кнопок взят темнее, чтобы белый текст читался.
 st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
-:root { --mint:#12876F; --mint2:#2BB59A; --mint-l:#DDF5EC; --milk:#FFFBF3; --yellow:#F5C443; --yellow-l:#FFF3C4;
-        --blue:#3B82C4; --blue-l:#E3F1FF; --red:#C83A3A; --red-l:#FDECEC; --ink:#23313F; --muted:#5F6B76;
-        --line:#EDE6D8; }
-html, body, [class*="css"], .stMarkdown, button, input, textarea, select {
-  font-family: 'Inter', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif; }
-.stApp { background: var(--milk); }
-[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="collapsedControl"] { display:none; }
-.block-container { padding-top: 3.4rem; max-width: 1100px; }
-h1, h2, h3, h4 { color: var(--ink); letter-spacing: -.01em; }
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0,0&display=block');
+:root { --bg:#F8FAFC; --line:#E2E8F0; --ink:#0F172A; --text:#334155; --muted:#64748B; --navy:#0F172A; --navy2:#1E293B;
+        --pri:#4F46E5; --pri2:#7C3AED; --pri-l:#EEF2FF; --green:#059669; --green-l:#ECFDF5; --amber:#B45309;
+        --amber-l:#FFFBEB; --rose:#BE123C; --rose-l:#FFF1F2; --violet-l:#F5F3FF; --sky-l:#F0F9FF; }
+html, body, [class*="css"], .stMarkdown, button, input, textarea, select { font-family:'Inter', sans-serif; }
+.stApp { background:var(--bg); color:var(--text); }
+header[data-testid="stHeader"] { background:transparent; }
+[data-testid="stHeaderActionElements"], [data-testid="stToolbar"] { display:none; }
+.stElementContainer:has(iframe[title*="streamlit_js_eval"]) { height:0; min-height:0; margin:0; overflow:hidden; position:absolute; }
+.block-container { padding-top:2.2rem; max-width:1120px; }
+h1, h2, h3, h4 { color:var(--ink); letter-spacing:-.015em; }
+.mi { font-family:'Material Symbols Rounded'; font-weight:normal; font-style:normal; font-size:20px; line-height:1;
+      display:inline-block; vertical-align:middle; -webkit-font-feature-settings:'liga'; font-feature-settings:'liga'; }
+
+/* боковая панель как в приложениях: тёмная, линейные иконки, активный пункт подсвечен */
+section[data-testid="stSidebar"] { background:var(--navy); min-width:264px !important; max-width:264px !important; }
+section[data-testid="stSidebar"] > div { background:var(--navy); }
+section[data-testid="stSidebar"] .stButton > button { background:transparent; border:none; color:#CBD5E1; justify-content:flex-start;
+  min-height:2.6rem; padding:6px 14px; border-radius:12px; font-weight:500; box-shadow:none; }
+section[data-testid="stSidebar"] .stButton > button:hover { background:var(--navy2); color:#fff; }
+section[data-testid="stSidebar"] .stButton > button[kind="primary"] { background:linear-gradient(90deg,#4F46E5,#6D5DF5); color:#fff;
+  box-shadow:0 6px 16px rgba(79,70,229,.35); }
+section[data-testid="stSidebar"] .stButton > button > div { justify-content:flex-start; }
+section[data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap:.25rem; }
+.brand { display:flex; gap:12px; align-items:center; padding:4px 4px 16px; border-bottom:1px solid #1E293B; margin-bottom:10px; }
+.brand .logo { width:44px; height:44px; border-radius:12px; background:linear-gradient(135deg,#4F46E5,#F59E0B);
+  display:flex; align-items:center; justify-content:center; }
+.brand b { color:#fff; font-size:1.05rem; letter-spacing:.02em; } .brand span { color:#94A3B8; font-size:.8rem; display:block; }
+.side-foot { border-top:1px solid #1E293B; margin-top:14px; padding-top:12px; display:flex; align-items:center; gap:10px; }
+.side-foot .av { width:34px; height:34px; border-radius:50%; background:#10B981; color:#fff; display:flex; align-items:center;
+  justify-content:center; font-weight:700; }
+.side-foot .n { color:#fff; font-weight:600; font-size:.9rem; } .side-foot .s { color:#94A3B8; font-size:.75rem; }
+.xp { margin-left:auto; background:#3F3A1D; color:#FCD34D; border-radius:10px; padding:4px 10px; font-weight:700; font-size:.85rem; display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
+
+/* заголовок страницы */
+.crumbs { color:var(--muted); font-size:.85rem; font-weight:500; display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.crumbs i { font-style:normal; color:#CBD5E1; }
+.ptitle { font-size:1.85rem; font-weight:800; color:var(--ink); margin:6px 0 2px; line-height:1.2; }
+.psub { color:var(--muted); margin-bottom:12px; }
+.phead { border-bottom:1px solid var(--line); padding-bottom:14px; margin-bottom:18px; }
+
 .stButton > button, .stFormSubmitButton > button, .stDownloadButton > button {
-  border-radius: 14px; min-height: 2.9rem; font-weight: 600; height: auto; }
-.stButton > button[kind="secondary"], .stDownloadButton > button { border: 1.5px solid #CDE9DF; color: var(--mint); background:#fff; }
-.stButton > button[kind="secondary"]:hover { background: var(--mint-l); border-color: var(--mint); color: var(--mint); }
-.stButton > button p { white-space: normal; }
-[data-testid="stTextInput"] input, textarea { border-radius: 14px !important; background:#fff !important; }
-[data-testid="stTabs"] button[role="tab"] p { font-weight: 600; }
-[data-testid="stHeaderActionElements"] { display:none; }
-[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 20px; }
+  border-radius:12px; min-height:2.75rem; font-weight:600; height:auto; }
+.stButton > button[kind="secondary"], .stDownloadButton > button { border:1px solid var(--line); background:#fff; color:var(--ink); }
+.stButton > button[kind="secondary"]:hover { border-color:#A5B4FC; color:var(--pri); background:var(--pri-l); }
+.stButton > button p { white-space:normal; }
+[data-testid="stTextInput"] input, textarea { border-radius:12px !important; background:#fff !important; }
+[data-testid="stTextInput"] > div, [data-testid="stTextArea"] > div { border-radius:12px; }
+[data-testid="stTabs"] button[role="tab"] p { font-weight:600; }
+[data-testid="stVerticalBlockBorderWrapper"] { border-radius:16px; background:#fff; }
+[role="radiogroup"] { gap:8px; }
+[role="radiogroup"] > label { border:1px solid var(--line); border-radius:12px; padding:10px 14px; background:#fff; width:100%; margin:0; }
+[role="radiogroup"] > label:has(input:checked) { border-color:var(--pri); background:var(--pri-l); }
 
-[role="radiogroup"] { gap: 8px; }
-[role="radiogroup"] > label { border: 1.5px solid var(--line); border-radius: 14px; padding: 10px 14px;
-  background: #fff; width: 100%; margin: 0; }
-[role="radiogroup"] > label:has(input:checked) { border-color: var(--mint); background: var(--mint-l); }
-
-.card { background:#fff; border:1px solid var(--line); border-radius:22px; padding:18px 22px; margin:8px 0 14px;
-        box-shadow:0 6px 18px rgba(35,49,63,.06); }
+.card { background:#fff; border:1px solid var(--line); border-radius:18px; padding:20px 22px; margin:6px 0 14px;
+        box-shadow:0 1px 3px rgba(15,23,42,.04); }
 .card h2 { margin:0; color:var(--ink); font-size:2rem; font-weight:800; }
-img.pic { width:100%; border-radius:18px; display:block; aspect-ratio:4/3; object-fit:cover; }
-.wc { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:22px; align-items:start; }
-.muted { color:var(--muted); font-size:.95rem; }
-.kz { background:var(--yellow-l); border-radius:12px; padding:6px 12px; display:inline-block; margin:8px 0; color:#5B4300; }
-.chip { display:inline-block; background:var(--blue-l); color:#1F5D96; border-radius:999px; padding:3px 12px;
-        margin:3px 4px 3px 0; font-size:.92rem; font-weight:500; }
-.chip.red { background:var(--red-l); color:var(--red); } .chip.green { background:var(--mint-l); color:#0B6B57; }
-.scene { font-size:3.2rem; line-height:1.2; text-align:center; }
-.example { background:var(--blue-l); border-radius:14px; padding:10px 14px; margin:6px 0; }
-.badge { font-size:.8rem; border-radius:8px; padding:3px 9px; background:var(--mint-l); color:#0B6B57; font-weight:600; }
-.badge.ai { background:var(--yellow-l); color:#7A5B00; }
-.note { font-size:.85rem; color:var(--muted); border-top:1px solid var(--line); margin-top:28px; padding-top:8px; }
-.ornament { height:18px; margin:14px 0 4px; opacity:.6; background-repeat:repeat-x; background-size:36px 18px;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='18'%3E%3Cpath d='M0 9h6c3 0 3-6 6-6s3 6 6 6 3-6 6-6 3 6 6 6h6M12 15c3 0 6-3 6-6 0 3 3 6 6 6' fill='none' stroke='%2312876F' stroke-width='1.6'/%3E%3C/svg%3E"); }
+figure.pic { margin:0; position:relative; }
+figure.pic img { width:100%; border-radius:14px; display:block; aspect-ratio:4/3; object-fit:cover; }
+figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgba(15,23,42,.6); color:#fff; font-size:.68rem;
+  padding:2px 8px; border-radius:8px; max-width:90%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.noimg { aspect-ratio:4/3; border-radius:14px; background:linear-gradient(135deg,var(--pri-l),var(--violet-l)); display:flex;
+  align-items:center; justify-content:center; color:#A5B4FC; } .noimg .mi { font-size:56px; }
+.wc { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:24px; align-items:start; }
+.muted { color:var(--muted); font-size:.92rem; }
+.kz { background:var(--amber-l); border:1px solid #FDE68A; border-radius:10px; padding:6px 12px; display:inline-flex; gap:8px;
+      align-items:center; margin:10px 0; color:#78350F; }
+.kz .tag { background:#F59E0B; color:#fff; font-size:.7rem; font-weight:800; border-radius:6px; padding:1px 6px; letter-spacing:.04em; }
+.chip { display:inline-block; border-radius:10px; padding:4px 11px; margin:3px 4px 3px 0; font-size:.88rem; font-weight:500;
+        background:var(--pri-l); color:#3730A3; }
+.chip.green { background:var(--green-l); color:#047857; } .chip.red { background:var(--rose-l); color:var(--rose); }
+.chip.amber { background:var(--amber-l); color:var(--amber); } .chip.violet { background:var(--violet-l); color:#6D28D9; }
+.example { background:var(--sky-l); border:1px solid #E0F2FE; border-radius:12px; padding:10px 14px; margin:6px 0; color:#0C4A6E; }
+.badge { font-size:.78rem; border-radius:8px; padding:3px 9px; background:var(--green-l); color:#047857; font-weight:600;
+         display:inline-flex; align-items:center; gap:4px; } .badge .mi { font-size:16px; }
+.badge.ai { background:var(--amber-l); color:var(--amber); }
+.note { font-size:.82rem; color:var(--muted); border-top:1px solid var(--line); margin-top:28px; padding-top:10px; }
+.lbl { font-weight:600; color:var(--ink); }
 
-/* три блока проверки: Неправильно / Правильно / Почему так? */
 .trio { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:12px; margin:8px 0 12px; }
-.trio > div { border-radius:18px; padding:14px 16px; }
-.trio .t { font-weight:700; font-size:.9rem; margin-bottom:6px; }
-.trio .bad { background:var(--red-l); color:#7A1F1F; } .trio .bad .v { text-decoration:line-through; text-decoration-color:rgba(200,58,58,.5); }
-.trio .ok { background:var(--mint-l); color:#0B5444; } .trio .ok .v { font-weight:700; }
-.trio .why { background:var(--yellow-l); color:#4A3A00; }
-.trio .v { font-size:1.08rem; }
+.trio > div { border-radius:16px; padding:14px 16px; border:1px solid; }
+.trio .t { font-weight:700; font-size:.85rem; margin-bottom:6px; display:flex; align-items:center; gap:6px; }
+.trio .bad { background:var(--rose-l); border-color:#FECDD3; color:#881337; }
+.trio .bad .v { text-decoration:line-through; text-decoration-color:rgba(190,18,60,.45); }
+.trio .ok { background:var(--green-l); border-color:#A7F3D0; color:#065F46; } .trio .ok .v { font-weight:700; }
+.trio .why { background:var(--amber-l); border-color:#FDE68A; color:#78350F; }
+.trio .v { font-size:1.05rem; }
 
-.topbar { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
-.topbar b { font-size:1.15rem; color:var(--mint); } .topbar span { color:var(--muted); font-size:.9rem; }
-.st-key-topnav [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; overflow-x:auto; gap:6px; padding-bottom:4px; scrollbar-width:thin; }
-.st-key-topnav [data-testid="stColumn"] { min-width:max-content !important; flex:0 0 auto !important; width:auto !important; }
-.st-key-topnav .stButton > button { min-height:2.4rem; padding:4px 14px; border-radius:999px; font-size:.92rem; border:1px solid var(--line); color:var(--ink); }
-.st-key-topnav .stButton > button[kind="primary"] { color:#fff; border-color:var(--mint); }
+.hero { position:relative; border-radius:22px; overflow:hidden; min-height:250px; margin-bottom:18px;
+        background:#1E1B4B center/cover no-repeat; display:flex; align-items:flex-end; }
+.hero .in { position:relative; z-index:1; padding:26px 28px; color:#fff; max-width:640px; }
+.hero:before { content:""; position:absolute; inset:0; background:linear-gradient(90deg, rgba(15,23,42,.88) 0%, rgba(30,27,75,.65) 50%, rgba(30,27,75,.1) 100%); }
+.hero h1 { color:#fff; margin:0; font-size:2.2rem; font-weight:800; line-height:1.1; }
+.hero .sub { color:#FCD34D; font-weight:700; font-size:1.1rem; margin-top:6px; }
+.hero p { color:#E2E8F0; margin:8px 0 0; }
+.hero .cr { position:absolute; right:10px; bottom:8px; z-index:1; font-size:.68rem; color:#CBD5E1; }
 
-.hero { display:grid; grid-template-columns:minmax(0,3fr) minmax(0,2fr); gap:20px; align-items:center;
-        background:linear-gradient(120deg, var(--mint-l), var(--yellow-l) 55%, var(--blue-l)); border-radius:28px; padding:24px 28px; margin:6px 0 16px; }
-.hero h1 { margin:6px 0 0; font-size:2.3rem; color:var(--ink); font-weight:800; line-height:1.1; }
-.hero h1 em { font-style:normal; color:var(--mint); }
-.hero .sub { color:var(--mint); font-weight:700; font-size:1.25rem; margin-top:6px; }
-.hero p { margin:8px 0 0; color:#3E4C59; }
-.hero img { width:100%; border-radius:20px; aspect-ratio:16/9; object-fit:cover; }
+.level { background:linear-gradient(120deg,#4F46E5,#7C3AED); color:#fff; border-radius:18px; padding:18px 22px; height:100%;
+         box-shadow:0 10px 24px rgba(79,70,229,.25); }
+.level .t { opacity:.85; font-size:.9rem; } .level .v { font-size:1.45rem; font-weight:800; margin:2px 0 10px; }
+.bar { background:rgba(255,255,255,.25); border-radius:99px; height:9px; overflow:hidden; }
+.bar > div { background:#FCD34D; height:100%; border-radius:99px; }
+.bar.light { background:#E2E8F0; } .bar.light > div { background:#10B981; }
+.goal { background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px 20px; height:100%; }
 
-.level { background:linear-gradient(120deg, #12876F, #2BB59A); color:#fff; border-radius:22px; padding:18px 22px;
-         box-shadow:0 8px 20px rgba(18,135,111,.22); height:100%; }
-.level .t { opacity:.9; font-size:.95rem; } .level .v { font-size:1.5rem; font-weight:800; margin:2px 0 10px; }
-.bar { background:rgba(255,255,255,.35); border-radius:99px; height:10px; overflow:hidden; }
-.bar > div { background:var(--yellow); height:100%; border-radius:99px; }
-.bar.light { background:#EFE9DC; } .bar.light > div { background:var(--mint2); }
-.goal { background:#fff; border:1px solid var(--line); border-radius:22px; padding:16px 20px; height:100%; }
+.sec { background:#fff; border:1px solid var(--line); border-radius:18px; overflow:hidden; box-shadow:0 1px 3px rgba(15,23,42,.04); }
+.sec .im { position:relative; } .sec img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; }
+.sec .ic { position:absolute; left:12px; bottom:-18px; width:40px; height:40px; border-radius:12px; display:flex;
+  align-items:center; justify-content:center; color:#fff; box-shadow:0 6px 14px rgba(15,23,42,.2); }
+.sec .b { padding:26px 16px 6px; } .sec .b b { font-size:1.05rem; color:var(--ink); }
+.sec .b div { color:var(--muted); font-size:.9rem; margin-top:3px; min-height:2.6em; }
+.st-key-aibtn .stButton > button { min-height:3.8rem; font-size:1.05rem; border-radius:16px; border:none; color:#fff;
+  background:linear-gradient(90deg,#4F46E5,#7C3AED) !important; box-shadow:0 10px 24px rgba(79,70,229,.3); }
 
-.sec { background:#fff; border:1px solid var(--line); border-radius:22px; overflow:hidden; box-shadow:0 6px 16px rgba(35,49,63,.05); }
-.sec img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; }
-.sec .ph { aspect-ratio:16/10; display:flex; align-items:center; justify-content:center; font-size:3.4rem; }
-.sec .b { padding:12px 16px 4px; } .sec .b b { font-size:1.08rem; color:var(--ink); } .sec .b div { color:var(--muted); font-size:.92rem; margin-top:2px; min-height:2.6em; }
-.st-key-aibtn .stButton > button { min-height:4rem; font-size:1.1rem; border-radius:20px;
-  background:linear-gradient(120deg, #3B82C4, #12876F) !important; color:#fff; border:none; box-shadow:0 8px 20px rgba(59,130,196,.25); }
+.stat { background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px 18px; height:100%; display:flex; gap:14px; align-items:center; }
+.stat .ic { width:46px; height:46px; border-radius:14px; display:flex; align-items:center; justify-content:center; }
+.stat .n { font-size:1.7rem; font-weight:800; color:var(--ink); line-height:1; } .stat .l { color:var(--muted); font-size:.85rem; margin-top:4px; }
+.ach { display:inline-flex; flex-direction:column; align-items:center; width:100px; margin:6px; text-align:center;
+       font-size:.78rem; color:var(--text); vertical-align:top; }
+.ach .m { width:56px; height:56px; border-radius:18px; display:flex; align-items:center; justify-content:center; margin-bottom:6px;
+          background:linear-gradient(135deg,#FCD34D,#F59E0B); color:#fff; box-shadow:0 6px 14px rgba(245,158,11,.3); }
+.ach .m .mi { font-size:28px; } .ach.off .m { background:#F1F5F9; color:#CBD5E1; box-shadow:none; }
 
-.stat { background:#fff; border:1px solid var(--line); border-radius:20px; padding:16px; text-align:center; height:100%; }
-.stat .i { font-size:1.6rem; } .stat .n { font-size:1.9rem; font-weight:800; color:var(--ink); } .stat .l { color:var(--muted); font-size:.9rem; }
-.stat.mint { background:var(--mint-l); border-color:#C6EBDD; } .stat.yellow { background:var(--yellow-l); border-color:#F6E3A1; }
-.stat.blue { background:var(--blue-l); border-color:#C9E0F5; }
-.ach { display:inline-flex; flex-direction:column; align-items:center; width:96px; margin:6px; text-align:center;
-       font-size:.8rem; color:var(--ink); vertical-align:top; }
-.ach .m { width:60px; height:60px; border-radius:20px; display:flex; align-items:center; justify-content:center;
-          font-size:1.7rem; background:linear-gradient(135deg,#FFE9A3,#F5C443); box-shadow:0 3px 8px rgba(245,196,67,.4); margin-bottom:4px; }
-.ach.off .m { background:#F1ECE1; box-shadow:none; filter:grayscale(1); opacity:.55; }
+.chatcard { background:#fff; border:1px solid var(--line); border-radius:18px; padding:14px 18px; display:flex; align-items:center; gap:12px; margin-bottom:10px; }
+.chatcard .ic { width:42px; height:42px; border-radius:12px; background:linear-gradient(135deg,#4F46E5,#7C3AED); color:#fff;
+  display:flex; align-items:center; justify-content:center; }
+.chatcard .on { color:var(--green); font-size:.82rem; font-weight:600; } .chatcard .on:before { content:"●"; margin-right:5px; }
+.bubble { background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px 18px; color:var(--text); box-shadow:0 1px 3px rgba(15,23,42,.05); }
+.st-key-quick .stButton > button { border-radius:10px; min-height:2.3rem; font-size:.88rem; font-weight:500; border:none; }
+.st-key-quick [data-testid="stColumn"]:nth-child(1) button { background:var(--pri-l); color:#3730A3; }
+.st-key-quick [data-testid="stColumn"]:nth-child(2) button { background:var(--green-l); color:#047857; }
+.st-key-quick [data-testid="stColumn"]:nth-child(3) button { background:var(--amber-l); color:var(--amber); }
+.st-key-quick [data-testid="stColumn"]:nth-child(4) button { background:var(--violet-l); color:#6D28D9; }
+[data-testid="stChatMessage"] { background:#fff; border:1px solid var(--line); border-radius:16px; padding:12px 16px; }
 
-.bubble { background:#fff; border:1px solid var(--line); border-radius:18px 18px 18px 4px; padding:14px 18px; color:var(--ink); }
-.st-key-quick .stButton > button { border-radius:999px; }
-
+/* мобильная версия: тёмная шапка + меню-пилюли с прокруткой вместо боковой панели */
+.mhead, .st-key-mnav { display:none; }
 @media (max-width: 760px) {
-  .block-container { padding: 3.2rem 1rem 2rem; }
-  .hero { grid-template-columns:1fr; padding:18px; } .hero h1 { font-size:1.7rem; } .hero img { max-height:150px; }
-  .card h2 { font-size:1.6rem; } .wc, .trio { grid-template-columns:1fr; }
+  section[data-testid="stSidebar"], [data-testid="stSidebarCollapsedControl"], [data-testid="stExpandSidebarButton"] { display:none !important; }
+  header[data-testid="stHeader"] { display:none; }
+  .block-container { padding:0 14px 2rem; }
+  .mhead { display:flex; align-items:center; gap:10px; background:var(--navy); padding:14px 16px; margin:0 -14px; }
+  .mhead b { color:#fff; } .mhead span { color:#94A3B8; font-size:.75rem; display:block; } .mhead .xp { margin-left:auto; }
+  .st-key-mnav { display:block; background:#fff; border-bottom:1px solid var(--line); margin:0 -14px 12px; padding:8px 10px; }
+  .st-key-mnav [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; overflow-x:auto; gap:6px; scrollbar-width:none; }
+  .st-key-mnav [data-testid="stColumn"] { min-width:max-content !important; flex:0 0 auto !important; width:auto !important; }
+  .st-key-mnav .stButton > button { min-height:2.3rem; padding:2px 12px; border-radius:999px; font-size:.85rem; }
+  .ptitle { font-size:1.45rem; } .hero h1 { font-size:1.6rem; } .hero .in { padding:20px; } .hero { min-height:220px; }
+  .card { padding:16px; } .card h2 { font-size:1.6rem; } .wc, .trio { grid-template-columns:1fr; }
+  .sec img, .sec .noimg { aspect-ratio:auto; height:150px; } .sec .b div { min-height:0; }
   .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
   .st-key-stats [data-testid="stColumn"] { min-width:0 !important; flex:1 1 0 !important; width:auto !important; }
-  .stat { padding:10px 6px; } .stat .n { font-size:1.4rem; } .stat .l { font-size:.75rem; }
+  .stat { flex-direction:column; text-align:center; padding:12px 6px; gap:6px; } .stat .n { font-size:1.3rem; } .stat .l { font-size:.72rem; }
 }
 </style>""", unsafe_allow_html=True)
 
-LOGO = """<svg width="{w}" viewBox="0 0 120 80" role="img" aria-label="СӨЗ КӨПІРІ">
-<g stroke="#F5C443" stroke-width="4" stroke-linecap="round"><line x1="38.7" y1="34.3" x2="30.1" y2="32.0"/>
-<line x1="42.4" y1="26.8" x2="35.2" y2="21.3"/><line x1="48.7" y1="21.1" x2="44.0" y2="13.4"/>
-<line x1="56.6" y1="18.3" x2="55.2" y2="9.4"/><line x1="64.9" y1="18.6" x2="67.0" y2="9.8"/>
-<line x1="72.6" y1="22.0" x2="77.8" y2="14.6"/><line x1="78.5" y1="28.0" x2="86.0" y2="23.1"/>
-<line x1="81.6" y1="35.8" x2="90.4" y2="34.1"/></g>
-<circle cx="60" cy="42" r="15" fill="#F5C443"/>
-<path d="M60 74 C46 62 26 60 6 66 V42 C26 36 46 38 60 50 Z" fill="#12876F"/>
-<path d="M60 74 C74 62 94 60 114 66 V42 C94 36 74 38 60 50 Z" fill="#2BB59A"/>
-<path d="M60 50 V74" stroke="#fff" stroke-width="2"/></svg>"""
+
+def mi(name, size=20, color=None):
+    style = f"font-size:{size}px" + (f";color:{color}" if color else "")
+    return f'<span class="mi" style="{style}">{name}</span>'
+
+
+LOGO = mi("auto_stories", 26, "#fff")
 
 # Көпір — персонаж-помощник, появляется на главной, в чате, в пустых состояниях и после проверок.
 MASCOT = """<svg width="{w}" viewBox="0 0 120 120" role="img" aria-label="Көпір">
-<line x1="60" y1="14" x2="60" y2="26" stroke="#12876F" stroke-width="4"/><circle cx="60" cy="11" r="6" fill="#F5C443"/>
-<rect x="22" y="26" width="76" height="56" rx="26" fill="#fff" stroke="#BFE6D8" stroke-width="3"/>
-<rect x="32" y="38" width="56" height="32" rx="16" fill="#12876F"/>
-<circle cx="48" cy="54" r="6" fill="#BDF3E3"/><circle cx="72" cy="54" r="6" fill="#BDF3E3"/>
-<path d="M52 63 Q60 68 68 63" stroke="#BDF3E3" stroke-width="3" fill="none" stroke-linecap="round"/>
-<rect x="14" y="46" width="10" height="18" rx="5" fill="#2BB59A"/><rect x="96" y="46" width="10" height="18" rx="5" fill="#2BB59A"/>
-<rect x="34" y="84" width="52" height="28" rx="14" fill="#fff" stroke="#BFE6D8" stroke-width="3"/>
-<path d="M46 96 H74" stroke="#F5C443" stroke-width="4" stroke-linecap="round"/></svg>"""
+<line x1="60" y1="14" x2="60" y2="26" stroke="#4F46E5" stroke-width="4"/><circle cx="60" cy="11" r="6" fill="#F59E0B"/>
+<rect x="22" y="26" width="76" height="56" rx="26" fill="#fff" stroke="#C7D2FE" stroke-width="3"/>
+<rect x="32" y="38" width="56" height="32" rx="16" fill="#4F46E5"/>
+<circle cx="48" cy="54" r="6" fill="#A5F3FC"/><circle cx="72" cy="54" r="6" fill="#A5F3FC"/>
+<path d="M52 63 Q60 68 68 63" stroke="#A5F3FC" stroke-width="3" fill="none" stroke-linecap="round"/>
+<rect x="14" y="46" width="10" height="18" rx="5" fill="#7C3AED"/><rect x="96" y="46" width="10" height="18" rx="5" fill="#7C3AED"/>
+<rect x="34" y="84" width="52" height="28" rx="14" fill="#fff" stroke="#C7D2FE" stroke-width="3"/>
+<path d="M46 96 H74" stroke="#F59E0B" stroke-width="4" stroke-linecap="round"/></svg>"""
 
 esc = html.escape
 
@@ -213,11 +261,17 @@ def b64(path):
     return base64.b64encode(path.read_bytes()).decode()
 
 
-def visual(path, alt, scene="", size="3.2rem"):
-    """Готовая картинка, а если её нет — эмодзи-сцена."""
-    if path:
-        return f'<img class="pic" src="data:image/jpeg;base64,{b64(path)}" alt="{esc(alt)}">'
-    return f'<div class="scene" style="font-size:{size}">{esc(scene)}</div>' if scene else ""
+def src(path):
+    return f"data:image/jpeg;base64,{b64(path)}"
+
+
+def visual(path, alt):
+    """Фото с подписью автора; если картинки нет — аккуратная заглушка-иконка."""
+    if not path:
+        return f'<div class="noimg">{mi("image", 56)}</div>'
+    cap = images.credit(path)
+    return (f'<figure class="pic"><img src="{src(path)}" alt="{esc(alt)}">'
+            f'{f"<figcaption>{esc(cap)}</figcaption>" if cap else ""}</figure>')
 
 
 def go(page, **values):
@@ -229,7 +283,7 @@ def go(page, **values):
 def ai(fn, *args, spinner="Көпір думает…", **kw):
     """Единая точка вызова ИИ: лимит, индикатор ожидания, понятная ошибка."""
     if ss.ai_calls >= AI_LIMIT:
-        st.warning("На сегодня запросов к ИИ достаточно. Отдохни и повтори слова в разделе «Мой маршрут» 🙂")
+        st.warning("На сегодня запросов к ИИ достаточно. Отдохни и повтори слова в разделе «Мой маршрут».")
         return None
     try:
         with st.spinner(spinner):
@@ -249,8 +303,11 @@ def safe_input(text):
 
 def speak(text):
     """Озвучивание голосом браузера (русский), без отправки данных на сервер."""
-    components.html(f"""<style>body{{margin:0}}</style><button id="b" title="Послушать произношение"
-style="width:46px;height:46px;border-radius:50%;border:none;background:#12876F;color:#fff;font-size:20px;cursor:pointer">🔊</button>
+    components.html(f"""<style>@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded&display=block');
+body{{margin:0}} button{{width:44px;height:44px;border-radius:12px;border:none;background:#4F46E5;color:#fff;cursor:pointer;
+display:flex;align-items:center;justify-content:center;box-shadow:0 6px 14px rgba(79,70,229,.3)}}
+span{{font-family:'Material Symbols Rounded';font-size:24px}}</style>
+<button id="b" title="Послушать произношение"><span>volume_up</span></button>
 <script>document.getElementById('b').onclick=()=>{{const u=new SpeechSynthesisUtterance({json.dumps(text)});
 u.lang='ru-RU';u.rate=.85;speechSynthesis.cancel();speechSynthesis.speak(u);}};</script>""", height=50)
 
@@ -260,15 +317,15 @@ def feedback(key, section):
     done = ss.get("fb_" + key)
     c1, c2, c3 = st.columns([1, 1, 6])
     if done:
-        c3.caption("Спасибо за оценку! " + done)
+        c3.caption("Спасибо за оценку!")
         return
-    if c1.button("👍", key="up_" + key, help="Ответ понятный и верный"):
+    if c1.button("", icon=":material/thumb_up:", key="up_" + key, help="Ответ понятный и верный"):
         ss.feedback.append({"section": section, "rating": 1, "item": key[:60]})
-        ss["fb_" + key] = "👍"
+        ss["fb_" + key] = "up"
         st.rerun()
-    if c2.button("👎", key="down_" + key, help="Есть ошибка или непонятно"):
+    if c2.button("", icon=":material/thumb_down:", key="down_" + key, help="Есть ошибка или непонятно"):
         ss.feedback.append({"section": section, "rating": 0, "item": key[:60]})
-        ss["fb_" + key] = "👎"
+        ss["fb_" + key] = "down"
         st.rerun()
 
 
@@ -276,25 +333,35 @@ def chips(items, cls=""):
     return "".join(f'<span class="chip {cls}">{esc(i)}</span>' for i in items) or '<span class="muted">—</span>'
 
 
-def mascot_says(text, w=86):
+def kz_html(text, label="Қазақша"):
+    return f'<div class="kz"><span class="tag">ҚАЗ</span>{esc(label)}: <b>{esc(text)}</b></div>'
+
+
+def page_head(title, sub="", crumbs=("5–6 класс", "Русский язык")):
+    cr = " <i>·</i> ".join(esc(c) for c in crumbs)
+    st.markdown(f'<div class="phead"><div class="crumbs">{cr}</div><div class="ptitle">{esc(title)}</div>'
+                f'{f"<div class=psub>{esc(sub)}</div>" if sub else ""}</div>', unsafe_allow_html=True)
+
+
+def mascot_says(text, w=80):
     c1, c2 = st.columns([1, 7], vertical_alignment="center")
     c1.markdown(MASCOT.format(w=w), unsafe_allow_html=True)
     c2.markdown(f'<div class="bubble">{text}</div>', unsafe_allow_html=True)
 
 
 def word_card_html(c, source, picture=None):
-    badge = ('<span class="badge">✅ из проверенной базы</span>' if source == "base"
-             else '<span class="badge ai">✨ создано ИИ — сверь с учителем</span>')
-    scene = "" if picture else visual(None, "", c.get("scene", ""))
-    extra = "".join(f'<div class="example"><b>Ещё пример:</b> <i>{esc(e)}</i></div>' for e in ss.get("ex_" + c["word"], []))
-    return f"""<div class="card{' wc' if picture else ''}">{visual(picture, c['word'])}<div>
-<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
-<div><h2>{esc(c['word'].capitalize())}</h2><div class="muted">{esc(c['pos'])}</div>
-<div class="kz">🇰🇿 Қазақша: <b>{esc(c['kz'])}</b></div></div>{scene}</div>
-<p style="font-size:1.1rem;margin:8px 0 4px"><b>Простыми словами:</b> {esc(c['simple'])}</p>
-<div class="example"><b>Пример:</b> <i>{esc(c['example'])}</i></div>{extra}
-<p style="margin-top:10px"><b>Синонимы:</b> {chips(c.get('syn', []), 'green')}<br><b>Антонимы:</b> {chips(c.get('ant', []), 'red')}<br>
-<b>Словосочетания:</b> {chips(c.get('coll', []))}</p>{badge}</div></div>"""
+    badge = (f'<span class="badge">{mi("verified", 16)}из проверенной базы</span>' if source == "base"
+             else f'<span class="badge ai">{mi("auto_awesome", 16)}создано ИИ — сверь с учителем</span>')
+    extra = "".join(f'<div class="example"><span class="lbl">Ещё пример:</span> <i>{esc(e)}</i></div>'
+                    for e in ss.get("ex_" + c["word"], []))
+    return f"""<div class="card wc">{visual(picture, c['word'])}<div>
+<span class="chip violet">{esc(c['pos'])}</span><h2>{esc(c['word'].capitalize())}</h2>
+{kz_html(c['kz'])}
+<p style="font-size:1.08rem;margin:6px 0"><span class="lbl">Простыми словами:</span> {esc(c['simple'])}</p>
+<div class="example"><span class="lbl">Пример:</span> <i>{esc(c['example'])}</i></div>{extra}
+<p style="margin-top:12px;line-height:2"><span class="lbl">Синонимы:</span> {chips(c.get('syn', []), 'green')}<br>
+<span class="lbl">Антонимы:</span> {chips(c.get('ant', []), 'red')}<br>
+<span class="lbl">Словосочетания:</span> {chips(c.get('coll', []))}</p>{badge}</div></div>"""
 
 
 def options_quiz(key, questions, on_done, explain=None):
@@ -314,7 +381,7 @@ def options_quiz(key, questions, on_done, explain=None):
         for (q, _, right), ok in zip(questions, done):
             (st.success if ok else st.error)(("Верно: " if ok else "Правильный ответ: ") + right)
         if explain:
-            st.info("💡 " + explain)
+            st.info(explain, icon=":material/lightbulb:")
         n = sum(done)
         if len(done) > 1:
             st.metric("Результат", f"{n} из {len(done)}")
@@ -327,33 +394,34 @@ def reset(prefix):
         del ss[k]
 
 
-def trio(wrong, right, why_html):
-    st.markdown(f"""<div class="trio"><div class="bad"><div class="t">❌ Неправильно</div><div class="v">{esc(wrong)}</div></div>
-<div class="ok"><div class="t">✅ Правильно</div><div class="v">{esc(right)}</div></div>
-<div class="why"><div class="t">💡 Почему так?</div>{why_html}</div></div>""", unsafe_allow_html=True)
+def trio(wrong, right, why):
+    st.markdown(f"""<div class="trio"><div class="bad"><div class="t">{mi("close", 18)}Неправильно</div><div class="v">{esc(wrong)}</div></div>
+<div class="ok"><div class="t">{mi("check_circle", 18)}Правильно</div><div class="v">{esc(right)}</div></div>
+<div class="why"><div class="t">{mi("lightbulb", 18)}Почему так?</div>{why}</div></div>""", unsafe_allow_html=True)
 
 
 def why_html(errors):
     return "".join(f'<div style="margin-bottom:6px"><b>{esc(e["wrong"])} → {esc(e.get("right", ""))}</b>'
                    f'{" · " + esc(e["rule"]) if e.get("rule") else ""}<br>{esc(e.get("why", ""))}'
-                   f'{"<br>🇰🇿 " + esc(e["kz"]) if e.get("kz") else ""}</div>' for e in errors)
+                   f'{"<br><b>ҚАЗ:</b> " + esc(e["kz"]) if e.get("kz") else ""}</div>' for e in errors)
 
 
 def render_check(res, original):
     """Результат проверки: что получилось, ошибки (три блока), исправленный вариант, упражнение."""
-    stars = "⭐" * res["score"] + "☆" * (5 - res["score"])
-    st.markdown(f"### {stars}")
+    stars = "".join(mi("star", 26, "#F59E0B" if i < res["score"] else "#E2E8F0") for i in range(5))
+    st.markdown(f'<div style="margin:6px 0">{stars} <span class="muted">{res["score"]} из 5</span></div>',
+                unsafe_allow_html=True)
     if res.get("praise"):
-        st.success("👏 Что получилось: " + res["praise"])
+        st.success("Что получилось: " + res["praise"], icon=":material/thumb_up:")
     if res["errors"]:
         trio(original, res.get("corrected", ""), why_html(res["errors"]))
     else:
-        mascot_says("<b>Ошибок не найдено!</b> Так держать 🎉", 70)
+        mascot_says("<b>Ошибок не найдено!</b> Так держать.", 64)
     if res.get("tip"):
-        st.info("💡 Совет: " + res["tip"])
+        st.info("Совет: " + res["tip"], icon=":material/tips_and_updates:")
     pr_ = res.get("practice") or {}
     if pr_.get("task"):
-        st.markdown(f"**🏋️ Закрепим правило:** {pr_['task']}")
+        st.markdown(f"**:material/fitness_center: Закрепим правило:** {pr_['task']}")
         with st.expander("Показать ответ"):
             st.write(pr_.get("answer", ""))
 
@@ -368,13 +436,13 @@ def draw_word(word, meaning=""):
 
 
 def draw_block(word, meaning, key):
-    if st.button("🎨 Нарисовать картинку с ИИ", key=key):
+    if st.button("Нарисовать картинку с ИИ", key=key, icon=":material/palette:"):
         data = ai(draw_word, word, meaning, spinner="Художник рисует… это может занять до минуты")
         if data:
             ss.drawn[word] = data
     if word in ss.drawn:
         st.image(ss.drawn[word], width="stretch",
-                 caption="✨ Картинку нарисовал ИИ — она может быть неточной. Похоже на значение слова?")
+                 caption="Картинку нарисовал ИИ — она может быть неточной. Похоже на значение слова?")
 
 
 def today_words():
@@ -394,52 +462,47 @@ def search_box(key, placeholder, button, value=""):
     with st.form(key, border=False):
         c1, c2 = st.columns([5, 1])
         q = c1.text_input(placeholder, value=value, placeholder=placeholder, label_visibility="collapsed")
-        sent = c2.form_submit_button(button, type="primary", width="stretch")
+        sent = c2.form_submit_button(button, type="primary", width="stretch", icon=":material/search:")
     return q.strip() if sent else None
 
 
 # ---------- разделы ----------
 
-SECTIONS = [("dict", "📘", "Умный словарь", "Перевод, толкование, примеры и упражнения", "любопытный"),
-            ("phrases", "🧩", "Мир фразеологизмов", "Устойчивые выражения с казахскими пояснениями", "ломать голову"),
-            ("mistakes", "✏️", "Не переводи дословно", "Найди ошибку и узнай, почему так нельзя", "объяснять"),
-            ("pictures", "🖼️", "Слово в картинке", "Визуальный словарь по темам", "природа"),
-            ("speech", "🗣️", "Собери свою речь", "От предложения до рассказа", "рассказывать"),
-            ("route", "🧭", "Мой словарный маршрут", "Прогресс, личный словарь, награды", "стремиться")]
+SECTIONS = [("dict", "translate", "#4F46E5", "Умный словарь", "Перевод, толкование, примеры и упражнения", "w_47"),
+            ("phrases", "extension", "#059669", "Мир фразеологизмов", "Устойчивые выражения с казахскими пояснениями", "p_12"),
+            ("mistakes", "spellcheck", "#E11D48", "Не переводи дословно", "Найди ошибку и узнай, почему так нельзя", "w_33"),
+            ("pictures", "photo_library", "#F59E0B", "Слово в картинке", "Визуальный словарь по темам", "w_34"),
+            ("speech", "record_voice_over", "#7C3AED", "Собери свою речь", "От предложения до рассказа", "s_1"),
+            ("route", "trending_up", "#0EA5E9", "Мой словарный маршрут", "Прогресс, личный словарь, награды", "w_31")]
 
 
 def page_welcome():
-    hero = images.IMG_DIR / "welcome.jpg"
-    c1, c2 = st.columns([1, 1], vertical_alignment="center")
+    hero = images.asset("welcome") or images.asset("hero")
+    c1, c2 = st.columns([1, 1], vertical_alignment="center", gap="large")
     with c1:
-        st.markdown(f"""<div style="text-align:center">{LOGO.format(w=150)}
-<h1 style="color:#12876F;font-size:3rem;font-weight:800;margin:0;letter-spacing:.02em">СӨЗ КӨПІРІ</h1>
-<div style="font-size:1.4rem;font-weight:600;color:#23313F">Мост слов</div>
-<div style="font-size:1.15rem;font-weight:700;color:#3B82C4;margin-top:10px">Русский без барьеров</div>
-<p style="color:#5F6B76;font-size:1.05rem;margin:10px auto 16px;max-width:420px">Незнакомое слово → понятное объяснение →
-пример → упражнение → своя речь. Помогает ИИ-помощник Көпір.</p></div>""", unsafe_allow_html=True)
-        st.button("Начать", type="primary", width="stretch", on_click=lambda: ss.update(started=True))
+        st.markdown(f"""<div class="brand" style="border:none"><div class="logo" style="width:56px;height:56px">{mi("auto_stories", 32, "#fff")}</div>
+<div><b style="color:#0F172A;font-size:1.6rem">СӨЗ КӨПІРІ</b><span style="font-size:.95rem">Мост слов</span></div></div>
+<div style="font-size:2.4rem;font-weight:800;color:#0F172A;line-height:1.1;margin:10px 0">Русский<br>без барьеров</div>
+<p style="color:#475569;font-size:1.05rem;max-width:440px">Незнакомое слово → понятное объяснение → пример → упражнение →
+своя речь. Для учеников 5–6 классов казахских школ. Помогает ИИ-помощник Көпір.</p>""", unsafe_allow_html=True)
+        st.button("Начать", type="primary", width="stretch", icon=":material/arrow_forward:",
+                  on_click=lambda: ss.update(started=True))
         st.caption("Регистрация не нужна. Мы не спрашиваем имя, телефон и адрес. "
                    "Прогресс сохраняется в этом браузере автоматически.")
     with c2:
-        if hero.exists():
-            st.image(str(hero), width="stretch")
-        else:
-            st.markdown(f'<div style="text-align:center">{MASCOT.format(w=220)}</div>', unsafe_allow_html=True)
-    st.markdown('<div class="ornament"></div>', unsafe_allow_html=True)
+        st.markdown(visual(hero, "Казахстан"), unsafe_allow_html=True)
 
 
 def page_home():
-    hero = images.IMG_DIR / "hero.jpg"
-    art = (f'<img src="data:image/jpeg;base64,{b64(hero)}" alt="Казахстан: горы и город">' if hero.exists()
-           else f'<div style="text-align:center">{MASCOT.format(w=180)}</div>')
-    st.markdown(f"""<div class="hero"><div>{LOGO.format(w=64)}<h1><em>СӨЗ КӨПІРІ</em> — Мост слов</h1>
+    hero = images.asset("hero")
+    bg = f"background-image:url({src(hero)})" if hero else ""
+    st.markdown(f"""<div class="hero" style="{bg}"><div class="in"><h1>СӨЗ КӨПІРІ — Мост слов</h1>
 <div class="sub">Русский без барьеров</div>
-<p>Сайт для учеников 5–6 классов: узнавай новые русские слова, понимай фразеологизмы, исправляй ошибки и учись
-говорить сам. Көпір — твой ИИ-помощник — всегда объяснит простыми словами и подскажет по-казахски.</p></div>{art}</div>""",
-                unsafe_allow_html=True)
+<p>Узнавай новые русские слова, понимай фразеологизмы, исправляй ошибки и учись говорить сам.
+ИИ-помощник Көпір объяснит простыми словами и подскажет по-казахски.</p></div>
+<div class="cr">{esc(images.credit(hero))}</div></div>""", unsafe_allow_html=True)
 
-    st.markdown("#### 🔎 Какое слово ты хочешь узнать?")
+    st.markdown("#### Какое слово ты хочешь узнать?")
     q = search_box("home_search", "Например: отважный, забота, бить баклуши", "Найти")
     if q and safe_input(q):
         intent = brain.route(q)
@@ -461,30 +524,31 @@ def page_home():
     c1.markdown(f"""<div class="level"><div class="t">Твой уровень</div><div class="v">{esc(name)}</div>
 <div class="bar"><div style="width:{share * 100:.0f}%"></div></div>
 <div class="t" style="margin-top:6px">{esc(caption)}</div></div>""", unsafe_allow_html=True)
-    c2.markdown(f"""<div class="goal"><b>🎯 Цель на сегодня</b><div class="muted" style="margin:4px 0 10px">
+    c2.markdown(f"""<div class="goal"><b>{mi("flag", 20, "#059669")} Цель на сегодня</b><div class="muted" style="margin:4px 0 10px">
 Изучи {DAILY_GOAL} новых слов · {min(done, DAILY_GOAL)} / {DAILY_GOAL}</div>
 <div class="bar light"><div style="width:{min(done / DAILY_GOAL, 1) * 100:.0f}%"></div></div></div>""",
                 unsafe_allow_html=True)
 
-    st.markdown("#### Выбери раздел")
+    st.markdown("#### Разделы")
     for row in range(0, len(SECTIONS), 3):
-        for col, (pid, icon, title, desc, pic) in zip(st.columns(3), SECTIONS[row:row + 3]):
-            path = images.ready(pic)
-            art = (f'<img src="data:image/jpeg;base64,{b64(path)}" alt="{esc(title)}">' if path
-                   else f'<div class="ph" style="background:var(--mint-l)">{icon}</div>')
-            col.markdown(f'<div class="sec">{art}<div class="b"><b>{icon} {esc(title)}</b><div>{esc(desc)}</div></div></div>',
-                         unsafe_allow_html=True)
-            col.button("Открыть →", key="sec_" + pid, width="stretch", on_click=go, args=(pid,))
+        for col, (pid, icon, color, title, desc, pic) in zip(st.columns(3), SECTIONS[row:row + 3]):
+            path = images.asset(pic)
+            img = f'<img src="{src(path)}" alt="{esc(title)}">' if path else '<div class="noimg" style="aspect-ratio:16/10"></div>'
+            col.markdown(f'<div class="sec"><div class="im">{img}<div class="ic" style="background:{color}">{mi(icon, 22, "#fff")}</div></div>'
+                         f'<div class="b"><b>{esc(title)}</b><div>{esc(desc)}</div></div></div>', unsafe_allow_html=True)
+            col.button("Открыть", key="sec_" + pid, width="stretch", on_click=go, args=(pid,),
+                       icon=":material/arrow_forward:")
     st.write("")
     with st.container(key="aibtn"):
-        st.button("🤖  ИИ-помощник Көпір — спроси что угодно о русском языке", width="stretch", on_click=go,
-                  args=("chat",))
+        st.button("ИИ-помощник Көпір — спроси что угодно о русском языке", width="stretch", on_click=go,
+                  args=("chat",), icon=":material/smart_toy:")
 
     rep = pr.to_repeat(P, 4)
     if rep:
-        st.markdown("#### 🔁 Повтори")
+        st.markdown("#### Повтори")
         for col, w in zip(st.columns(len(rep)), rep):
-            col.button(w, key="hrep_" + w, width="stretch", on_click=go, args=("dict",), kwargs={"dict_query": w})
+            col.button(w, key="hrep_" + w, width="stretch", on_click=go, args=("dict",), kwargs={"dict_query": w},
+                       icon=":material/replay:")
 
 
 def dict_quiz_questions(card):
@@ -510,12 +574,11 @@ def dict_quiz_questions(card):
 
 
 def page_dictionary():
-    st.header("📘 Умный словарь")
-    st.caption("Незнакомое слово → значение → пример → упражнение → своё предложение")
+    page_head("Умный словарь", "Незнакомое слово → значение → пример → упражнение → своё предложение")
     q = search_box("dict_form", "Введи любое русское слово", "Найти", ss.get("dict_query", ""))
     if q is not None:
         ss.dict_query = q
-    with st.expander(f"Слова из проверенной базы ({len(kb.WORDS)})"):
+    with st.expander(f"Слова из проверенной базы ({len(kb.WORDS)})", icon=":material/list:"):
         st.markdown(chips(sorted(w["word"] for w in kb.WORDS)), unsafe_allow_html=True)
     query = ss.get("dict_query", "").strip()
     if not query:
@@ -543,7 +606,7 @@ def page_dictionary():
     card, source = ss.cards[key]
     word = card["word"]
     picture = images.ready(word) if source == "base" else None
-    c1, c2 = st.columns([12, 1])
+    c1, c2 = st.columns([14, 1])
     c1.markdown(word_card_html(card, source, picture), unsafe_allow_html=True)
     with c2:
         speak(f"{word}. {card['example']}")
@@ -551,38 +614,38 @@ def page_dictionary():
     mode_key = "dmode_" + key
     saved = word in P["saved"]
     b = st.columns(4)
-    if b[0].button("🪄 Объясни проще", width="stretch"):
+    if b[0].button("Объясни проще", width="stretch", icon=":material/auto_fix_high:"):
         ss[mode_key] = "simple"
         if not ss.get("simple_" + key):
             ss["simple_" + key] = ai(brain.simpler, card)
-    if b[1].button("🔄 Другой пример", width="stretch"):
+    if b[1].button("Другой пример", width="stretch", icon=":material/autorenew:"):
         ex = ai(brain.another_example, card, ss.get("ex_" + word, []))
         if ex:
             ss.setdefault("ex_" + word, []).append(ex)
             st.rerun()
-    if b[2].button("✅ Проверь себя", width="stretch"):
+    if b[2].button("Проверь себя", width="stretch", icon=":material/quiz:"):
         ss[mode_key] = "quiz"
-    if b[3].button("✓ В моём словаре" if saved else "➕ Добавить в мой словарь", width="stretch", disabled=saved,
-                   type="secondary" if saved else "primary"):
+    if b[3].button("В моём словаре" if saved else "Добавить в мой словарь", width="stretch", disabled=saved,
+                   type="secondary" if saved else "primary", icon=":material/bookmark_added:" if saved else ":material/bookmark_add:"):
         pr.save_word(P, word)
-        st.toast(f"«{word}» добавлено в твой словарь 📒")
+        st.toast(f"«{word}» добавлено в твой словарь", icon=":material/bookmark_added:")
         st.rerun()
 
     mode = ss.get(mode_key)
     if mode == "simple" and ss.get("simple_" + key):
         with st.container(border=True):
-            st.markdown("**🪄 Ещё проще:**")
+            st.markdown("**:material/auto_fix_high: Ещё проще:**")
             st.write(ss["simple_" + key])
             feedback("simple_" + key, "словарь")
     if mode == "quiz":
         with st.container(border=True):
             qkey = "dq_" + key
             options_quiz(qkey, dict_quiz_questions(card), lambda r: pr.answer_word(P, word, all(r)))
-            if ss.get(qkey + "_done") and st.button("Пройти ещё раз"):
+            if ss.get(qkey + "_done") and st.button("Пройти ещё раз", icon=":material/replay:"):
                 reset(qkey)
                 st.rerun()
 
-    with st.expander("✍️ Составь своё предложение — ИИ проверит"):
+    with st.expander("Составь своё предложение — ИИ проверит", icon=":material/edit_note:"):
         text = st.text_area("Предложение", key="mine_" + key, label_visibility="collapsed", height=80,
                             placeholder=f"Предложение со словом «{word}»")
         if st.button("Проверить предложение", type="primary", key="mine_btn") and safe_input(text):
@@ -594,7 +657,7 @@ def page_dictionary():
         if ss.get("mine_res_" + key):
             render_check(ss["mine_res_" + key][1], ss["mine_res_" + key][0])
             feedback("mine_" + key, "словарь")
-    with st.expander("🎨 Нарисуй картинку к слову (ИИ)"):
+    with st.expander("Нарисуй картинку к слову (ИИ)", icon=":material/palette:"):
         st.caption("Дополнительная функция: если художник занят, остальное работает как обычно.")
         draw_block(word, card["simple"], "draw_dict")
 
@@ -602,20 +665,19 @@ def page_dictionary():
 def phrase_detail(name):
     p = kb.PHRASE_INDEX[name]
     picture = images.ready(name)
-    scene = "" if picture else visual(None, "", p["scene"])
-    c1, c2 = st.columns([12, 1])
-    c1.markdown(f"""<div class="card{' wc' if picture else ''}">{visual(picture, name)}<div>
-<div style="display:flex;justify-content:space-between;flex-wrap:wrap"><div><span class="chip">{esc(kb.PHRASE_CAT[name])}</span>
-<h2>{esc(p['phrase'].capitalize())}</h2><p style="font-size:1.1rem;margin:6px 0"><b>Значение:</b> {esc(p['meaning'])}</p>
-<div class="kz">🇰🇿 Қазақша: <b>{esc(p['kz'])}</b></div></div>{scene}</div>
-<div class="example"><b>Пример:</b> <i>{esc(p['example'])}</i></div><span class="badge">✅ из проверенной базы</span></div></div>""",
-                unsafe_allow_html=True)
+    c1, c2 = st.columns([14, 1])
+    c1.markdown(f"""<div class="card wc">{visual(picture, name)}<div>
+<span class="chip green">{esc(kb.PHRASE_CAT[name])}</span><h2>{esc(p['phrase'].capitalize())}</h2>
+<p style="font-size:1.08rem;margin:8px 0"><span class="lbl">Значение:</span> {esc(p['meaning'])}</p>
+{kz_html(p['kz'])}
+<div class="example"><span class="lbl">Пример:</span> <i>{esc(p['example'])}</i></div>
+<span class="badge">{mi("verified", 16)}из проверенной базы</span></div></div>""", unsafe_allow_html=True)
     with c2:
         speak(f"{p['phrase']}. {p['example']}")
     if name not in P["phrases"]:
         P["phrases"][name] = {"ok": 0, "bad": 0}
 
-    t1, t2 = st.tabs(["✅ Проверь себя", "✍️ Моё предложение"])
+    t1, t2 = st.tabs([":material/quiz: Проверь себя", ":material/edit_note: Моё предложение"])
     with t1:
         rnd = random.Random(name)
         others = rnd.sample([x for x in kb.PHRASES if x["phrase"] != name], 2)
@@ -625,7 +687,7 @@ def phrase_detail(name):
                      lambda r: (pr.answer_phrase(P, name, r[0]),
                                 pr.exercise(P, "phrase_quiz", int(r[0]), 1, name)),
                      explain=f"«{p['phrase'].capitalize()}» значит «{p['meaning']}». Например: {p['example']}")
-        if ss.get("pq_" + name + "_done") and st.button("Ещё раз", key="pq_again"):
+        if ss.get("pq_" + name + "_done") and st.button("Ещё раз", key="pq_again", icon=":material/replay:"):
             reset("pq_" + name)
             st.rerun()
     with t2:
@@ -644,14 +706,13 @@ def phrase_detail(name):
 
 
 def page_phrases():
-    st.header("🧩 Мир фразеологизмов")
-    st.caption("Устойчивые выражения нельзя переводить по словам — их значение нужно запомнить целиком.")
+    page_head("Мир фразеологизмов", "Устойчивые выражения нельзя переводить по словам — их значение нужно запомнить целиком.")
     if ss.get("phrase_open"):
-        st.button("← Все выражения", on_click=lambda: ss.pop("phrase_open", None))
+        st.button("Все выражения", icon=":material/arrow_back:", on_click=lambda: ss.pop("phrase_open", None))
         phrase_detail(ss.phrase_open)
         return
     c1, c2 = st.columns([2, 3])
-    q = kb.norm(c1.text_input("Поиск", placeholder="🔎 Найти выражение", label_visibility="collapsed"))
+    q = kb.norm(c1.text_input("Поиск", placeholder="Найти выражение", label_visibility="collapsed"))
     cat = c2.pills("Категория", ["Все", *kb.PHRASE_CATEGORIES], default="Все", label_visibility="collapsed",
                    key="phr_cat")
     items = [p for p in kb.PHRASES if (not q or q in kb.norm(p["phrase"]) or q in kb.norm(p["meaning"]))
@@ -662,11 +723,11 @@ def page_phrases():
     for row in range(0, len(items), 3):
         for col, p in zip(st.columns(3), items[row:row + 3]):
             path = images.ready(p["phrase"])
-            art = (f'<img src="data:image/jpeg;base64,{b64(path)}" alt="{esc(p["phrase"])}">' if path
-                   else f'<div class="ph" style="background:var(--yellow-l)">{esc(p["scene"])}</div>')
-            done = "✅ " if P["phrases"].get(p["phrase"], {}).get("ok") else ""
-            col.markdown(f'<div class="sec">{art}<div class="b"><b>{done}{esc(p["phrase"].capitalize())}</b>'
-                         f'<div>{esc(kb.PHRASE_CAT[p["phrase"]])}</div></div></div>', unsafe_allow_html=True)
+            img = f'<img src="{src(path)}" alt="{esc(p["phrase"])}">' if path else '<div class="noimg" style="aspect-ratio:16/10"></div>'
+            done = mi("check_circle", 18, "#059669") + " " if P["phrases"].get(p["phrase"], {}).get("ok") else ""
+            col.markdown(f'<div class="sec"><div class="im">{img}</div><div class="b" style="padding-top:12px">'
+                         f'<b>{done}{esc(p["phrase"].capitalize())}</b><div>{esc(kb.PHRASE_CAT[p["phrase"]])}</div></div></div>',
+                         unsafe_allow_html=True)
             col.button("Узнать значение", key="po_" + p["phrase"], width="stretch", on_click=go,
                        args=("phrases",), kwargs={"phrase_open": p["phrase"]})
 
@@ -674,22 +735,22 @@ def page_phrases():
 def mistake_exercise(m, key):
     task, answer = m["exercise"]
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
-    given = c1.text_input("🏋️ Попробуй сам: " + task, key=key)
-    if c2.button("Проверить", key=key + "_btn") and given.strip():
+    given = c1.text_input("Попробуй сам: " + task, key=key)
+    if c2.button("Проверить", key=key + "_btn", width="stretch") and given.strip():
         ok = brain.answer_ok(given, answer)
         pr.exercise(P, "mistakes", int(ok), 1, m["id"], [] if ok else [m["type"]])
         ss[key + "_res"] = ok
     if key + "_res" in ss:
-        (st.success("Верно! 🎉") if ss[key + "_res"] else st.error(f"Пока нет. Правильно: **{answer}**"))
+        (st.success("Верно!") if ss[key + "_res"] else st.error(f"Пока нет. Правильно: **{answer}**"))
 
 
 def mistake_block(m, key):
-    trio(m["wrong"], m["right"], esc(m["why"]) + (f"<br>🇰🇿 {esc(m['kz'])}" if m["kz"] else ""))
+    trio(m["wrong"], m["right"], esc(m["why"]) + (f"<br><b>ҚАЗ:</b> {esc(m['kz'])}" if m["kz"] else ""))
     mistake_exercise(m, key)
 
 
 def page_mistakes():
-    st.header("✏️ Не переводи дословно")
+    page_head("Не переводи дословно", "Ищем ошибки и объясняем каждое исправление понятным языком.")
     q = search_box("mist_form", "Напиши предложение, которое хочешь проверить", "Проверить", ss.get("mist_query", ""))
     if q is not None:
         ss.mist_query = q
@@ -712,30 +773,29 @@ def page_mistakes():
         elif local:
             st.caption("ИИ сейчас недоступен — показываю объяснение из проверенной базы.")
         for m in local:
-            st.markdown("##### ✅ Это типичная ошибка из нашей базы")
+            st.markdown("##### :material/verified: Это типичная ошибка из нашей базы")
             mistake_block(m, "ml_" + m["id"])
 
-    st.subheader("📚 Типичные ошибки")
+    st.markdown("#### Типичные ошибки")
     types = sorted({m["type"] for m in kb.MISTAKES})
     for tab, t in zip(st.tabs(types), types):
         with tab:
             for m in [m for m in kb.MISTAKES if m["type"] == t]:
-                with st.expander(f"❌ {m['wrong']}  →  ✔ {m['right']}"):
+                with st.expander(f"{m['wrong']}  →  {m['right']}"):
                     mistake_block(m, "mc_" + m["id"])
 
 
 def page_pictures():
-    st.header("🖼️ Слово в картинке")
-    st.caption("Визуальный словарь: смотри на картинку, слушай слово и запоминай без перевода.")
+    page_head("Слово в картинке", "Визуальный словарь: смотри на фото, слушай слово и запоминай без перевода.")
     c1, c2 = st.columns([2, 3])
-    q = kb.norm(c1.text_input("Поиск", placeholder="🔎 Найти слово", label_visibility="collapsed", key="pic_q"))
+    q = kb.norm(c1.text_input("Поиск", placeholder="Найти слово", label_visibility="collapsed", key="pic_q"))
     cat = c2.pills("Тема", ["Все", *kb.WORD_CATEGORIES], default="Все", label_visibility="collapsed", key="pic_cat")
     words = [w for w in kb.WORDS if (cat in (None, "Все") or kb.WORD_CAT[w["word"]] == cat)
              and (not q or q in kb.norm(w["word"]) or q in kb.norm(w["kz"]))]
     fkey = f"{cat}|{q}"
     if not words:
         mascot_says("Такого слова нет в визуальном словаре. Найди его в «Умном словаре» или нарисуй ниже!")
-    t1, t2, t3 = st.tabs(["👀 Карточки", "🧩 Сопоставь", "🎨 Нарисуй слово"])
+    t1, t2, t3 = st.tabs([":material/style: Карточки", ":material/join_inner: Сопоставь", ":material/palette: Нарисуй слово"])
     with t1:
         if words:
             if ss.get("lesson_f") != fkey:
@@ -743,30 +803,31 @@ def page_pictures():
             i = ss.lesson_i % len(words)
             w = words[i]
             st.progress((i + 1) / len(words), text=f"{kb.WORD_CAT[w['word']]} · слово {i + 1} из {len(words)}")
-            picture = images.ready(w["word"])
-            c1, c2 = st.columns([12, 1])
-            c1.markdown(f"""<div class="card{' wc' if picture else ''}">{visual(picture, w['word'], w['scene'], "5rem")}<div>
-<h2>{esc(w['word'].capitalize())}</h2><div class="kz">🇰🇿 {esc(w['kz'])}</div>
-<p style="margin:6px 0;font-size:1.05rem">{esc(w['simple'])}</p><div class="example"><b>Пример:</b> <i>{esc(w['example'])}</i></div></div></div>""",
-                        unsafe_allow_html=True)
+            c1, c2 = st.columns([14, 1])
+            c1.markdown(f"""<div class="card wc">{visual(images.ready(w['word']), w['word'])}<div>
+<span class="chip amber">{esc(kb.WORD_CAT[w['word']])}</span><h2>{esc(w['word'].capitalize())}</h2>{kz_html(w['kz'], "Аудармасы")}
+<p style="margin:6px 0;font-size:1.05rem">{esc(w['simple'])}</p>
+<div class="example"><span class="lbl">Пример:</span> <i>{esc(w['example'])}</i></div></div></div>""", unsafe_allow_html=True)
             with c2:
                 speak(f"{w['word']}. {w['example']}")
             b1, b2, b3 = st.columns(3)
-            b1.button("← Назад", width="stretch", on_click=lambda: ss.update(lesson_i=ss.lesson_i - 1))
-            b2.button("📘 В словарь", width="stretch", on_click=go, args=("dict",), kwargs={"dict_query": w["word"]})
-            if b3.button("Далее →", type="primary", width="stretch"):
+            b1.button("Назад", width="stretch", icon=":material/arrow_back:",
+                      on_click=lambda: ss.update(lesson_i=ss.lesson_i - 1))
+            b2.button("В словарь", width="stretch", icon=":material/translate:", on_click=go, args=("dict",),
+                      kwargs={"dict_query": w["word"]})
+            if b3.button("Далее", type="primary", width="stretch", icon=":material/arrow_forward:"):
                 pr.see_word(P, w["word"])
                 ss.lesson_i += 1
                 st.rerun()
-            if st.button("✨ Расскажи историю по картинке"):
+            if st.button("Расскажи историю по картинке", icon=":material/auto_awesome:"):
                 ss["pic_" + w["word"]] = ai(brain.picture_story, w["word"], w["simple"])
             if ss.get("pic_" + w["word"]):
                 st.info(ss["pic_" + w["word"]])
                 feedback("pic_" + w["word"], "картинки")
     with t2:
-        pool = [w for w in words if images.ready(w["word"])] or words
+        pool = [w for w in words if images.ready(w["word"])]
         if len(pool) < 3:
-            st.caption("Для задания нужно хотя бы 3 слова — выбери тему «Все».")
+            st.caption("Для задания нужно хотя бы 3 слова с картинками — выбери тему «Все».")
         else:
             ss.setdefault("match_seed", random.randint(0, 10**6))
             rnd = random.Random(ss.match_seed)
@@ -776,7 +837,7 @@ def page_pictures():
             mkey = f"match_{ss.match_seed}_{fkey}"
             with st.form(mkey, border=False):
                 for col, x in zip(st.columns(len(picks)), picks):
-                    col.markdown(visual(images.ready(x["word"]), "картинка", x["scene"], "4rem"), unsafe_allow_html=True)
+                    col.markdown(visual(images.ready(x["word"]), "картинка"), unsafe_allow_html=True)
                     col.selectbox("Слово", names, index=None, key=f"{mkey}_{x['word']}", placeholder="Выбери слово",
                                   label_visibility="collapsed")
                 sent = st.form_submit_button("Проверить", type="primary", width="stretch")
@@ -789,10 +850,10 @@ def page_pictures():
             if ss.get(mkey + "_res"):
                 right = ss[mkey + "_res"]
                 for col, x, ok in zip(st.columns(len(picks)), picks, right):
-                    (col.success if ok else col.error)(("✔ " if ok else "Это: ") + x["word"])
+                    (col.success if ok else col.error)(("Верно: " if ok else "Это: ") + x["word"])
                 if all(right):
                     st.balloons()
-            if st.button("Новое задание ➡️"):
+            if st.button("Новое задание", icon=":material/refresh:"):
                 ss.match_seed = random.randint(0, 10**6)
                 st.rerun()
     with t3:
@@ -802,8 +863,8 @@ def page_pictures():
         if word and safe_input(word):
             base = kb.find_word(word)
             draw_block(base["word"] if base else word, base["simple"] if base else "", "draw_free")
-    st.caption("Картинки нарисованы ИИ (Pollinations) и могут быть неточными — если картинка не подходит к слову, "
-               "скажи учителю. Новые рисунки появляются только по кнопке и не сохраняются на сервере.")
+    st.caption("Фотографии взяты из Openverse под свободными лицензиями Creative Commons, автор указан на фото. "
+               "Если картинка не подходит к слову, скажи учителю.")
 
 
 def next_speech_task():
@@ -814,13 +875,11 @@ def next_speech_task():
 
 
 def page_speech():
-    st.header("🗣️ Собери свою речь")
-    st.caption("Пять уровней: предложение → продолжение → ответ на вопрос → диалог → рассказ.")
+    page_head("Собери свою речь", "Пять уровней: предложение → продолжение → ответ на вопрос → диалог → рассказ.")
     ss.setdefault("sp_si", 0)
     ss.setdefault("sp_li", 0)
-    titles = [f"{s['scene']} {s['title']}" for s in kb.SITUATIONS]
     c1, c2 = st.columns([3, 2])
-    si = c1.selectbox("Ситуация", range(len(titles)), format_func=lambda i: titles[i], key="sp_si")
+    si = c1.selectbox("Ситуация", range(len(kb.SITUATIONS)), format_func=lambda i: kb.SITUATIONS[i]["title"], key="sp_si")
     li = c2.selectbox("Уровень", range(len(kb.LEVELS)), format_func=lambda i: f"{i + 1}. {kb.LEVELS[i][0]}",
                       key="sp_li")
     s = kb.SITUATIONS[si]
@@ -830,16 +889,14 @@ def page_speech():
         word = st.selectbox("Слово для предложения", s["words"] + learned)
     task = kb.LEVELS[li][1].format(word=word, starter=s["starter"], question=s["question"],
                                    words=", ".join(s["words"]))
-    picture = images.ready(s["title"])
-    pc, tc = st.columns([2, 3], vertical_alignment="center") if picture else (None, st.container())
-    if pc:
-        pc.markdown(visual(picture, s["title"]), unsafe_allow_html=True)
-    tc.markdown(f'<div class="card">{"" if picture else visual(None, "", s["scene"])}'
-                f'<p style="font-size:1.15rem"><b>Ситуация:</b> {esc(s["context"])}</p>'
-                f'<p style="font-size:1.05rem"><b>Задание:</b> {esc(task)}</p></div>', unsafe_allow_html=True)
+    st.markdown(f"""<div class="card wc">{visual(images.ready(s['title']), s['title'])}<div>
+<span class="chip violet">Уровень {li + 1} из {len(kb.LEVELS)} · {esc(kb.LEVELS[li][0])}</span>
+<h2 style="font-size:1.5rem;margin-top:6px">{esc(s['title'])}</h2>
+<p style="font-size:1.08rem"><span class="lbl">Ситуация:</span> {esc(s['context'])}</p>
+<div class="example"><span class="lbl">Задание:</span> {esc(task)}</div></div></div>""", unsafe_allow_html=True)
     key = f"sp_{si}_{li}_{word}"
     text = st.text_area("Твой ответ", key=key, height=140 if li >= 3 else 90, placeholder="Напиши свой ответ здесь…")
-    if st.button("Проверить ответ ✍️", type="primary") and safe_input(text):
+    if st.button("Проверить ответ", type="primary", icon=":material/task_alt:") and safe_input(text):
         res = ai(brain.check_text, text, task=f"{s['context']} {task}", word=word if li == 0 else None)
         if res:
             ss[key + "_res"] = (text, res)
@@ -850,11 +907,13 @@ def page_speech():
     if ss.get(key + "_res"):
         render_check(*reversed(ss[key + "_res"]))
         feedback(key, "речь")
-        st.button("Следующее задание →", type="primary", on_click=next_speech_task)
+        st.button("Следующее задание", type="primary", on_click=next_speech_task, icon=":material/arrow_forward:")
 
 
 SECTION_NAMES = {"dictionary": "Словарь", "phrases": "Фразеологизмы", "phrase_quiz": "Фразеологизмы (тест)",
                  "mistakes": "Ошибки", "mistakes_ai": "Ошибки (ИИ)", "speech": "Речь", "matching": "Картинки"}
+ACH_ICONS = {"first_word": "eco", "ten_words": "menu_book", "mastered5": "star", "phrase": "extension",
+             "phrase_pro": "school", "speech3": "record_voice_over", "sentences": "edit_note", "perfect": "workspace_premium"}
 
 
 def ring(share, label):
@@ -862,10 +921,10 @@ def ring(share, label):
     arc = (f'<circle cx="90" cy="90" r="{r}" fill="none" stroke="url(#g)" stroke-width="14" stroke-linecap="round" '
            f'stroke-dasharray="{c * share:.1f} {c:.1f}" transform="rotate(-90 90 90)"/>') if share > 0 else ""
     return f"""<svg viewBox="0 0 180 180" width="170" role="img" aria-label="{label}">
-<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#F5C443"/><stop offset="1" stop-color="#12876F"/></linearGradient></defs>
-<circle cx="90" cy="90" r="{r}" fill="none" stroke="#EFE9DC" stroke-width="14"/>{arc}
-<text x="90" y="92" text-anchor="middle" font-size="34" font-weight="800" fill="#23313F" font-family="Inter">{share * 100:.0f}%</text>
-<text x="90" y="116" text-anchor="middle" font-size="12" fill="#5F6B76" font-family="Inter">{label}</text></svg>"""
+<defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#7C3AED"/><stop offset="1" stop-color="#4F46E5"/></linearGradient></defs>
+<circle cx="90" cy="90" r="{r}" fill="none" stroke="#E2E8F0" stroke-width="14"/>{arc}
+<text x="90" y="92" text-anchor="middle" font-size="34" font-weight="800" fill="#0F172A" font-family="Inter">{share * 100:.0f}%</text>
+<text x="90" y="116" text-anchor="middle" font-size="12" fill="#64748B" font-family="Inter">{label}</text></svg>"""
 
 
 def fmt_time(ts):
@@ -873,43 +932,47 @@ def fmt_time(ts):
 
 
 def page_route():
-    st.header("🧭 Мой словарный маршрут")
+    page_head("Мой словарный маршрут", "Твой прогресс, личный словарь и награды.")
     rep = pr.to_repeat(P, 50)
     with st.container(key="stats"):
-        stats = [("📘", len(P["words"]), "Изучено слов", "blue"), ("⭐", len(pr.mastered(P)), "Освоено слов", "mint"),
-                 ("🔁", len(rep), "Нужно повторить", "yellow")]
-        for col, (i, n, l, cls) in zip(st.columns(3), stats):
-            col.markdown(f'<div class="stat {cls}"><div class="i">{i}</div><div class="n">{n}</div><div class="l">{l}</div></div>',
-                         unsafe_allow_html=True)
+        stats = [("menu_book", len(P["words"]), "Изучено слов", "#4F46E5", "#EEF2FF"),
+                 ("verified", len(pr.mastered(P)), "Освоено слов", "#059669", "#ECFDF5"),
+                 ("replay", len(rep), "Нужно повторить", "#B45309", "#FFFBEB")]
+        for col, (i, n, l, fg, bg) in zip(st.columns(3), stats):
+            col.markdown(f'<div class="stat"><div class="ic" style="background:{bg}">{mi(i, 26, fg)}</div>'
+                         f'<div><div class="n">{n}</div><div class="l">{l}</div></div></div>', unsafe_allow_html=True)
 
     name, share, caption = level_box()
-    c1, c2 = st.columns([1, 3], vertical_alignment="center")
-    c1.markdown(f'<div style="text-align:center">{ring(share, "до след. уровня")}</div>', unsafe_allow_html=True)
-    with c2:
-        st.markdown(f"#### Уровень: {name}")
-        st.caption(caption)
-        got = set(pr.achievements(P))
-        st.markdown("".join(f'<div class="ach {"" if t in got else "off"}"><div class="m">{t.split()[0]}</div>'
-                            f'{esc(" ".join(t.split()[1:]))}</div>' for _, t, _ in pr.ACHIEVEMENTS),
-                    unsafe_allow_html=True)
+    with st.container(border=True):
+        c1, c2 = st.columns([1, 3], vertical_alignment="center")
+        c1.markdown(f'<div style="text-align:center">{ring(share, "до след. уровня")}</div>', unsafe_allow_html=True)
+        with c2:
+            st.markdown(f"#### Уровень: {name}")
+            st.caption(caption)
+            got = set(pr.achievements(P))
+            st.markdown("".join(f'<div class="ach {"" if t in got else "off"}"><div class="m">{mi(ACH_ICONS.get(aid, "star"))}</div>'
+                                f'{esc(" ".join(t.split()[1:]))}</div>' for aid, t, _ in pr.ACHIEVEMENTS),
+                        unsafe_allow_html=True)
 
-    t1, t2, t3, t4 = st.tabs(["📒 Мои слова", "🧩 Фразеологизмы", "📝 Упражнения", "🕓 История"])
+    t1, t2, t3, t4 = st.tabs([":material/bookmark: Мои слова", ":material/extension: Фразеологизмы",
+                              ":material/assignment: Упражнения", ":material/history: История"])
     with t1:
         if not P["words"] and not P["saved"]:
             mascot_says("Здесь появятся твои слова. Открой «Умный словарь» и найди первое слово!")
         c1, c2 = st.columns(2)
         with c1:
-            st.markdown("**🔁 Нужно повторить**")
+            st.markdown("**Нужно повторить**")
             if not rep:
                 st.caption("Пока нечего повторять.")
             for w in rep[:12]:
-                st.button(f"Повторить «{w}»", key="rep_" + w, on_click=go, args=("dict",), kwargs={"dict_query": w})
+                st.button(f"Повторить «{w}»", key="rep_" + w, on_click=go, args=("dict",), kwargs={"dict_query": w},
+                          icon=":material/replay:")
         with c2:
-            st.markdown("**📒 Мой словарь** (добавленные слова)")
+            st.markdown("**Мой словарь** (добавленные слова)")
             st.markdown(chips(P["saved"]), unsafe_allow_html=True)
-            st.markdown("**✅ Освоенные слова**")
+            st.markdown("**Освоенные слова**")
             st.markdown(chips(pr.mastered(P), "green"), unsafe_allow_html=True)
-            st.markdown("**⚠️ Часто путаю**")
+            st.markdown("**Часто путаю**")
             st.markdown(chips(pr.confused(P), "red"), unsafe_allow_html=True)
     with t2:
         if P["phrases"]:
@@ -927,10 +990,10 @@ def page_route():
             st.caption("Пока нет выполненных упражнений.")
         if P["mistake_types"]:
             st.markdown("**Мои ошибки по типам**")
-            st.bar_chart({k or "другое": v for k, v in P["mistake_types"].items()}, color="#12876F")
+            st.bar_chart({k or "другое": v for k, v in P["mistake_types"].items()}, color="#4F46E5")
     with t4:
-        events = [(s["last"], f"📘 Слово «{w}»") for w, s in P["words"].items() if s["last"]]
-        events += [(e.get("time", 0), f"📝 {SECTION_NAMES.get(e['section'], e['section'])}: {e['title']} — "
+        events = [(s["last"], f"Слово «{w}»") for w, s in P["words"].items() if s["last"]]
+        events += [(e.get("time", 0), f"{SECTION_NAMES.get(e['section'], e['section'])}: {e['title']} — "
                                       f"{e['score']}/{e['max']}") for e in P["exercises"]]
         by_day = {}
         for ts, text in sorted(events, reverse=True)[:60]:
@@ -940,15 +1003,15 @@ def page_route():
         for day, items in by_day.items():
             st.markdown(f"**{day}**  \n" + "  \n".join(items))
 
-    st.subheader("💾 Сохранение")
+    st.markdown("#### Сохранение")
     st.caption("Прогресс автоматически сохраняется в этом браузере и останется после выхода с сайта. "
                "Чтобы продолжить на другом устройстве — скачай файл и загрузи его там. "
                "Если компьютер общий (например, в школе), нажми «Стереть мои данные» в конце занятия.")
     c1, c2, c3 = st.columns(3)
-    c1.download_button("⬇️ Скачать мой прогресс", pr.dump(P), "soz_kopiri_progress.json", "application/json",
-                       width="stretch")
+    c1.download_button("Скачать мой прогресс", pr.dump(P), "soz_kopiri_progress.json", "application/json",
+                       width="stretch", icon=":material/download:")
     up = c2.file_uploader("Загрузить файл прогресса", type="json", label_visibility="collapsed")
-    if c3.button("🗑️ Стереть мои данные на этом устройстве", width="stretch"):
+    if c3.button("Стереть мои данные на этом устройстве", width="stretch", icon=":material/delete:"):
         wipe_storage()
         st.rerun()
     if up and ss.get("loaded_file") != up.file_id:
@@ -962,60 +1025,65 @@ def page_route():
                      "Не удалось прочитать файл.")
 
     if ss.feedback:
-        st.subheader("📝 Оценки ответов ИИ (для тестирования)")
+        st.markdown("#### Оценки ответов ИИ (для тестирования)")
         good = sum(f["rating"] for f in ss.feedback)
-        st.write(f"👍 {good} · 👎 {len(ss.feedback) - good}")
+        st.write(f"Понравилось: {good} · Не понравилось: {len(ss.feedback) - good}")
         buf = io.StringIO()
         w = csv.DictWriter(buf, fieldnames=["section", "rating", "item"])
         w.writeheader()
         w.writerows(ss.feedback)
-        st.download_button("⬇️ Скачать оценки (CSV)", buf.getvalue(), "feedback.csv", "text/csv")
+        st.download_button("Скачать оценки (CSV)", buf.getvalue(), "feedback.csv", "text/csv", icon=":material/download:")
 
 
-QUICK = [("💡 Объясни слово", "Объясни слово «искренний»."),
-         ("✏️ Проверь предложение", "Проверь предложение: Моя брат хороший."),
-         ("📝 Придумай пример", "Придумай пример со словом «доброта»."),
-         ("📚 Помоги с грамматикой", "Помоги с грамматикой: когда говорят «мой», а когда «моя»?")]
+QUICK = [("Объясни слово", "Объясни слово «искренний»."),
+         ("Проверь предложение", "Проверь предложение: Моя брат хороший."),
+         ("Придумай пример", "Придумай пример со словом «доброта»."),
+         ("Помоги с грамматикой", "Помоги с грамматикой: когда говорят «мой», а когда «моя»?")]
+QUICK_ICONS = [":material/translate:", ":material/spellcheck:", ":material/lightbulb:", ":material/menu_book:"]
 
 
 def page_assistant():
-    st.header("🤖 ИИ-помощник Көпір")
+    page_head("ИИ-помощник Көпір", crumbs=("5–6 класс", "Учитель русского языка", "Gemini AI"))
     ss.setdefault("chat", [])
-    mascot_says("<b>Сәлем! 👋</b> Я Көпір — учитель русского языка. Объясню слово, исправлю ошибку, придумаю пример "
-                "или упражнение. Пиши по-русски или по-казахски — или выбери готовый вопрос:", 96)
-    with st.container(key="quick"):
-        for col, (label, ex) in zip(st.columns(len(QUICK)), QUICK):
-            col.button(label, key="ex_" + label, width="stretch", on_click=go, args=("chat",),
-                       kwargs={"chat_pending": ex}, help=ex)
+    c1, c2 = st.columns([6, 1], vertical_alignment="center")
+    c1.markdown(f'<div class="chatcard"><div class="ic">{mi("forum", 22, "#fff")}</div><div><b>Көпір — учитель русского языка</b>'
+                f'<div class="on">Подключён к модели Gemini через сервер</div></div></div>', unsafe_allow_html=True)
+    if ss.chat and c2.button("Очистить", icon=":material/restart_alt:", width="stretch"):
+        ss.chat = []
+        st.rerun()
+    if not ss.chat:
+        mascot_says("<b>Сәлем!</b> Я Көпір. Объясню слово, исправлю ошибку, придумаю пример или упражнение. "
+                    "Пиши по-русски или по-казахски — или выбери готовый вопрос ниже.", 90)
     for i, m in enumerate(ss.chat):
-        with st.chat_message("user" if m["role"] == "user" else "assistant", avatar=None if m["role"] == "user" else "🤖"):
+        with st.chat_message("user" if m["role"] == "user" else "assistant",
+                             avatar=":material/person:" if m["role"] == "user" else ":material/smart_toy:"):
             if m.get("intent"):
                 st.caption("Тип запроса: " + brain.INTENTS[m["intent"]])
             st.markdown(m["text"])
             if m["role"] == "model":
                 feedback(f"chat_{i}", "помощник")
-    if ss.chat and st.button("🧹 Начать новый разговор"):
-        ss.chat = []
-        st.rerun()
+    with st.container(key="quick"):
+        for col, (label, ex), icon in zip(st.columns(len(QUICK)), QUICK, QUICK_ICONS):
+            col.button(label, key="ex_" + label, width="stretch", on_click=go, args=("chat",),
+                       kwargs={"chat_pending": ex}, help=ex, icon=icon)
 
-    q = st.chat_input("Напиши сообщение…") or ss.pop("chat_pending", None)
+    q = st.chat_input("Спроси что угодно о русском языке…") or ss.pop("chat_pending", None)
     if q and safe_input(q):
         intent = brain.route(q)
         ss.chat.append({"role": "user", "text": q, "intent": intent})
         local = kb.find_mistakes(q) if intent == "mistake" else []
-        prefix = "".join(f"✅ **Из базы ошибок:** «{m['wrong']}» → **«{m['right']}»**. {m['why']}\n\n"
+        prefix = "".join(f"**Из базы ошибок:** «{m['wrong']}» → **«{m['right']}»**. {m['why']}\n\n"
                          f"Попробуй сам: {m['exercise'][0]}\n\n" for m in local)
         history = [{"role": m["role"], "text": m["text"]} for m in ss.chat[:-1]]
         answer = prefix if local else ai(brain.chat, q, history)
         if answer:
             ss.chat.append({"role": "model", "text": answer})
         st.rerun()
-    st.caption("ℹ️ Ответы ИИ могут содержать ошибки — сверяй их с учебником и учителем. "
-               "Не пиши своё имя, адрес и телефон.")
+    st.caption("Ответы ИИ могут содержать ошибки — сверяй их с учебником и учителем. Не пиши своё имя, адрес и телефон.")
 
 
 def page_about():
-    st.header("ℹ️ О проекте")
+    page_head("О проекте")
     st.markdown(f"""
 **СӨЗ КӨПІРІ — Мост слов** — образовательный сайт с искусственным интеллектом для учащихся 5–6 классов
 казахских школ, изучающих русский язык. Путь ученика: *незнакомое слово → значение → пример → упражнение →
@@ -1025,12 +1093,12 @@ def page_about():
 (слово, фразеологизм, типичная ошибка, предложение, вопрос), затем подключается проверенная база
 ({len(kb.WORDS)} слов, {len(kb.PHRASES)} фразеологизмов, {len(kb.MISTAKES)} типичных ошибок, {len(kb.SITUATIONS)} речевых ситуаций).
 Если ответа нет в базе, используется языковая модель Google Gemini с системной инструкцией «терпеливого учителя»;
-найденные в базе материалы передаются модели как опора. Ответы ИИ помечаются, ответы из базы — отмечены ✅.
+найденные в базе материалы передаются модели как опора. Ответы ИИ помечаются, ответы из базы — отмечены как проверенные.
 Чат помнит контекст текущего разговора.
 
-**Картинки.** Иллюстрации к словам, фразеологизмам и ситуациям заранее сгенерированы ИИ (Pollinations)
-и проходят проверку командой; если картинки нет, показывается эмодзи-сцена. По кнопке «🎨 Нарисуй» Gemini
-придумывает сцену, а Pollinations рисует новую картинку. Озвучивание — встроенный голос браузера.
+**Картинки.** Фотографии подобраны командой в Openverse (лицензии Creative Commons, автор и лицензия указаны на
+каждом фото). Где подходящего фото нет, используется иллюстрация, созданная ИИ (Pollinations). По кнопке
+«Нарисуй» Gemini придумывает сцену, а Pollinations рисует новую картинку. Озвучивание — встроенный голос браузера.
 
 **Безопасность и данные.** Личные данные (ИИН, телефон, e-mail) блокируются до отправки в ИИ; регистрация не нужна;
 прогресс хранится только в браузере ученика (localStorage) и в файле, который он сам скачивает; ключ API хранится
@@ -1040,27 +1108,46 @@ def page_about():
 ОП 6B01704 «Русский язык и литература в школах с нерусским языком обучения», КазНацЖенПУ.
 **Руководитель:** Тазабекова Парасат Кадыркуловна. Дисциплина «Основы искусственного интеллекта», 2026.
 """)
+    with st.expander("Авторы фотографий", icon=":material/photo_camera:"):
+        for key, c in sorted(images.CREDITS.items()):
+            name = images.PROMPTS.get(key, {}).get("ru", key)
+            st.markdown(f"- **{name}** — {c['creator'] or 'автор неизвестен'}, {c['license']}, [источник]({c['source']})")
 
 
-PAGES = {"home": ("🏠 Главная", page_home), "dict": ("📘 Словарь", page_dictionary),
-         "phrases": ("🧩 Фразеологизмы", page_phrases), "mistakes": ("✏️ Не дословно", page_mistakes),
-         "pictures": ("🖼️ Картинки", page_pictures), "speech": ("🗣️ Речь", page_speech),
-         "route": ("🧭 Мой маршрут", page_route), "chat": ("🤖 ИИ-помощник", page_assistant)}
+PAGES = {"home": ("Главная", "home", page_home), "dict": ("Умный словарь", "translate", page_dictionary),
+         "phrases": ("Фразеологизмы", "extension", page_phrases),
+         "mistakes": ("Не переводи дословно", "spellcheck", page_mistakes),
+         "pictures": ("Слово в картинке", "photo_library", page_pictures),
+         "speech": ("Собери свою речь", "record_voice_over", page_speech),
+         "route": ("Мой маршрут", "trending_up", page_route), "chat": ("ИИ-помощник", "smart_toy", page_assistant),
+         "about": ("О проекте", "info", page_about)}
+MOBILE = {"home": "Главная", "dict": "Словарь", "chat": "ИИ-чат", "phrases": "Фразеологизмы", "mistakes": "Ошибки",
+          "pictures": "Картинки", "speech": "Речь", "route": "Прогресс"}
 
 if not ss.started:
     page_welcome()
     save_storage()
     st.stop()
 
-st.markdown(f'<div class="topbar">{LOGO.format(w=46)}<div><b>СӨЗ КӨПІРІ</b> <span>· Мост слов</span></div>'
-            f'<div style="margin-left:auto" class="muted">⭐ {P["xp"]} XP</div></div>', unsafe_allow_html=True)
-with st.container(key="topnav"):
-    for col, (pid, (label, _)) in zip(st.columns(len(PAGES)), PAGES.items()):
-        col.button(label, key="nav_" + pid, on_click=go, args=(pid,),
+with st.sidebar:
+    st.markdown(f'<div class="brand"><div class="logo">{LOGO}</div><div><b>СӨЗ КӨПІРІ</b>'
+                f'<span>Мост слов · 5–6 класс</span></div></div>', unsafe_allow_html=True)
+    for pid, (label, icon, _) in PAGES.items():
+        st.button(label, key="nav_" + pid, icon=f":material/{icon}:", width="stretch", on_click=go, args=(pid,),
+                  type="primary" if ss.page == pid else "secondary")
+    st.markdown(f'<div class="side-foot"><div class="av">{mi("person", 20, "#fff")}</div><div><div class="n">Ученик</div>'
+                f'<div class="s">{esc(pr.level(P)[0].split(" · ")[0])}</div></div>'
+                f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
+
+st.markdown(f'<div class="mhead"><div class="brand" style="border:none;padding:0;margin:0"><div class="logo" style="width:38px;height:38px">{LOGO}</div>'
+            f'<div><b>СӨЗ КӨПІРІ</b><span>Мост слов · 5–6 класс</span></div></div>'
+            f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
+with st.container(key="mnav"):
+    for col, (pid, label) in zip(st.columns(len(MOBILE)), MOBILE.items()):
+        col.button(label, key="m_" + pid, icon=f":material/{PAGES[pid][1]}:", on_click=go, args=(pid,),
                    type="primary" if ss.page == pid else "secondary")
 
-(page_about if ss.page == "about" else PAGES.get(ss.page, PAGES["home"])[1])()
-st.markdown('<div class="ornament"></div><div class="note">СӨЗ КӨПІРІ — учебный прототип. ИИ может ошибаться: '
-            'проверяй ответы с учителем. Не вводи личные данные.</div>', unsafe_allow_html=True)
-st.button("ℹ️ О проекте и авторах", key="nav_about", on_click=go, args=("about",))
+PAGES.get(ss.page, PAGES["home"])[2]()
+st.markdown('<div class="note">СӨЗ КӨПІРІ — учебный прототип. ИИ может ошибаться: проверяй ответы с учителем. '
+            'Не вводи личные данные.</div>', unsafe_allow_html=True)
 save_storage()

@@ -1,4 +1,4 @@
-"""Иллюстрации: готовый проверенный набор (assets/img) и необязательная генерация через Pollinations."""
+"""Картинки: фото со свободной лицензией (assets/photo), иллюстрации ИИ (assets/img) и генерация через Pollinations."""
 import io
 import json
 import os
@@ -13,6 +13,9 @@ from llm import LLMError
 
 ROOT = pathlib.Path(__file__).resolve().parent
 IMG_DIR = ROOT / "assets" / "img"
+PHOTO_DIR = ROOT / "assets" / "photo"
+_CREDITS = ROOT / "assets" / "photo_credits.json"
+CREDITS = json.loads(_CREDITS.read_text(encoding="utf-8")) if _CREDITS.exists() else {}
 PROMPTS = json.loads((ROOT / "assets" / "prompts.json").read_text(encoding="utf-8"))
 BY_RU = {v["ru"]: k for k, v in PROMPTS.items()}
 
@@ -28,11 +31,29 @@ class ImageError(LLMError):
     pass
 
 
+def asset(key):
+    """Сначала фото, затем иллюстрация ИИ; None, если нет ни того, ни другого."""
+    for folder in (PHOTO_DIR, IMG_DIR):
+        path = folder / f"{key}.jpg"
+        if path.exists():
+            return path
+    return None
+
+
 def ready(ru):
-    """Путь к заранее подготовленной картинке для слова/фразеологизма/ситуации или None."""
+    """Картинка для слова/фразеологизма/ситуации или None."""
     key = BY_RU.get(ru)
-    path = IMG_DIR / f"{key}.jpg" if key else None
-    return path if path and path.exists() else None
+    return asset(key) if key else None
+
+
+def credit(path):
+    """Подпись автора для фото (лицензии CC требуют указывать автора); для иллюстраций ИИ — пометка."""
+    if path is None:
+        return ""
+    if path.parent == PHOTO_DIR:
+        c = CREDITS.get(path.stem)
+        return f"Фото: {c['creator'] or 'автор неизвестен'} · {c['license']}" if c else ""
+    return "Иллюстрация ИИ"
 
 
 def _api_key():
