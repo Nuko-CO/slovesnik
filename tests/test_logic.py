@@ -231,3 +231,16 @@ def test_save_word_once():
     pr.save_word(p, "отважный")
     pr.save_word(p, "отважный")
     assert p["saved"] == ["отважный"] and p["xp"] == 2
+
+
+def test_profiles_roundtrip_and_names():
+    assert pr.clean_name("  айгерим   ") == "Айгерим"
+    assert pr.clean_name("Әлия-Нұр") == "Әлия-Нұр"
+    assert pr.clean_name("a") == "" and pr.clean_name("87011234567") == "" and pr.clean_name("x@y.kz") == ""
+    p = pr.profile("Айгерим", "5 класс")
+    pr.answer_word(p, "забота", True)
+    profiles, current = pr.load_profiles(pr.dump_profiles({"Айгерим": p, "Бад": {"version": 2}}, "Айгерим"))
+    assert current == "Айгерим" and list(profiles) == ["Айгерим"]
+    assert profiles["Айгерим"]["xp"] == 10 and profiles["Айгерим"]["grade"] == "5 класс"
+    old = pr.load('{"version": 1, "words": {}, "phrases": {}, "exercises": [], "mistake_types": {}, "xp": 5}')
+    assert old["name"] == "" and old["saved"] == []

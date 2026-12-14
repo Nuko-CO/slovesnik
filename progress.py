@@ -4,6 +4,7 @@
 поэтому на сервере не остаётся никаких данных ученика.
 """
 import json
+import re
 import time
 
 LEVELS = [(0, "Новичок · Бастаушы"), (60, "Исследователь · Ізденуші"),
@@ -24,7 +25,8 @@ ACHIEVEMENTS = [
 
 
 def new():
-    return {"version": 1, "words": {}, "phrases": {}, "exercises": [], "mistake_types": {}, "xp": 0, "saved": []}
+    return {"version": 1, "words": {}, "phrases": {}, "exercises": [], "mistake_types": {}, "xp": 0, "saved": [],
+            "name": "", "grade": ""}
 
 
 def _word(p, word):
@@ -99,7 +101,10 @@ def dump(p):
 
 def load(raw):
     """Загрузка файла прогресса с проверкой структуры."""
-    data = json.loads(raw)
+    return _check(json.loads(raw))
+
+
+def _check(data):
     base = new()
     if not isinstance(data, dict) or data.get("version") != 1:
         raise ValueError("Это не файл прогресса СӨЗ КӨПІРІ.")
@@ -109,3 +114,44 @@ def load(raw):
         if not isinstance(data[key], type(default)):
             raise ValueError("Файл прогресса повреждён.")
     return data
+
+
+GRADES = ["5 класс", "6 класс"]
+_NAME = re.compile(r"[A-Za-zА-Яа-яЁёӘәҒғҚқҢңӨөҰұҮүҺһІі -]{2,30}")
+
+
+def clean_name(raw):
+    """Имя ученика: только буквы, пробел и дефис, 2–30 символов; иначе пустая строка."""
+    name = " ".join(raw.split())
+    return name[:1].upper() + name[1:] if _NAME.fullmatch(name) else ""
+
+
+def profile(name, grade):
+    p = new()
+    p["name"], p["grade"] = name, grade
+    return p
+
+
+def dump_profiles(profiles, current):
+    """Все ученики этого браузера: {имя: прогресс} и кто сейчас занимается."""
+    return json.dumps({"version": 1, "current": current, "profiles": profiles}, ensure_ascii=False)
+
+
+def load_profiles(raw):
+    data = json.loads(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("profiles"), dict):
+        raise ValueError("Повреждён список учеников.")
+    profiles = {}
+    for name, p in data["profiles"].items():
+        try:
+            profiles[name] = _check(p)
+        except ValueError:
+            continue
+        profiles[name]["name"] = name
+    current = data.get("current") if data.get("current") in profiles else ""
+    return profiles, current
+
+
+def last_active(p):
+    times = [s["last"] for s in p["words"].values()] + [e.get("time", 0) for e in p["exercises"]]
+    return max(times, default=0)

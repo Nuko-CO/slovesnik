@@ -25,13 +25,17 @@ ss = st.session_state
 ss.setdefault("page", "home")
 ss.setdefault("started", False)
 ss.setdefault("progress", pr.new())
+ss.setdefault("profiles", {})
+ss.setdefault("user", "")
 ss.setdefault("cards", {})
 ss.setdefault("drawn", {})
 ss.setdefault("feedback", [])
 ss.setdefault("ai_calls", 0)
 AI_LIMIT = 80
 DAILY_GOAL = 5
-STORE = "soz_kopiri_progress"
+STORE = "soz_kopiri_profiles"
+OLD_STORE = "soz_kopiri_progress"
+BRIDGE = images.ROOT / "assets" / "bridge.jpg"
 
 st.markdown("""
 <style>
@@ -126,10 +130,16 @@ figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgb
 .trio .why { background:var(--amber-l); border-color:#FDE68A; color:#78350F; }
 .trio .v { font-size:1.05rem; }
 
-.hero { position:relative; border-radius:22px; overflow:hidden; min-height:250px; margin-bottom:18px;
-        background:#1E1B4B center/cover no-repeat; display:flex; align-items:flex-end; }
-.hero .in { position:relative; z-index:1; padding:26px 28px; color:#fff; max-width:640px; }
-.hero:before { content:""; position:absolute; inset:0; background:linear-gradient(90deg, rgba(15,23,42,.88) 0%, rgba(30,27,75,.65) 50%, rgba(30,27,75,.1) 100%); }
+.hero { position:relative; border-radius:22px; overflow:hidden; margin-bottom:18px; display:grid; grid-template-columns:1fr 1.15fr;
+        background:linear-gradient(135deg,#0F172A 0%,#1E1B4B 60%,#312E81 100%); }
+.hero .in { position:relative; z-index:1; padding:26px 28px; color:#fff; align-self:center; }
+.hero img { width:100%; height:100%; object-fit:cover; display:block; min-height:260px; }
+.hero .hi { display:inline-block; background:rgba(252,211,77,.15); color:#FCD34D; border-radius:999px; padding:4px 12px;
+            font-weight:700; font-size:.85rem; margin-bottom:10px; }
+.hero .mini { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+.hero .mini span { background:rgba(255,255,255,.1); border-radius:10px; padding:6px 10px; font-size:.82rem; color:#E2E8F0; }
+.hero .mini b { color:#fff; font-size:1rem; margin-right:3px; }
+.who { background:#fff; border:1px solid var(--line); border-radius:18px; padding:16px 18px; margin-top:8px; }
 .hero h1 { color:#fff; margin:0; font-size:2.2rem; font-weight:800; line-height:1.1; }
 .hero .sub { color:#FCD34D; font-weight:700; font-size:1.1rem; margin-top:6px; }
 .hero p { color:#E2E8F0; margin:8px 0 0; }
@@ -186,7 +196,8 @@ figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgb
   .st-key-mnav [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; overflow-x:auto; gap:6px; scrollbar-width:none; }
   .st-key-mnav [data-testid="stColumn"] { min-width:max-content !important; flex:0 0 auto !important; width:auto !important; }
   .st-key-mnav .stButton > button { min-height:2.3rem; padding:2px 12px; border-radius:999px; font-size:.85rem; }
-  .ptitle { font-size:1.45rem; } .hero h1 { font-size:1.6rem; } .hero .in { padding:20px; } .hero { min-height:220px; }
+  .ptitle { font-size:1.45rem; } .hero h1 { font-size:1.6rem; } .hero .in { padding:20px; } .hero { grid-template-columns:1fr; }
+  .hero img { min-height:0; aspect-ratio:4/3; order:-1; }
   .st-key-topbar [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
   .st-key-topbar [data-testid="stColumn"] { min-width:0 !important; width:auto !important; }
   .st-key-topbar [data-testid="stColumn"]:nth-child(2) { display:none; }
@@ -224,37 +235,58 @@ esc = html.escape
 # ---------- хранение прогресса в браузере ----------
 
 def load_storage():
-    """Прогресс автоматически подхватывается из localStorage этого браузера (на сервере не хранится)."""
+    """Ученики и их прогресс подхватываются из localStorage этого браузера (на сервере не хранится)."""
     if ss.get("ls_loaded"):
         return
-    raw = streamlit_js_eval(js_expressions=f"localStorage.getItem('{STORE}') || ''", key="ls_load")
+    raw = streamlit_js_eval(js_expressions=f"JSON.stringify([localStorage.getItem('{STORE}'), "
+                                           f"localStorage.getItem('{OLD_STORE}')])", key="ls_load")
     if raw is None:
         return
     ss.ls_loaded = True
-    if raw:
-        try:
-            ss.progress = pr.load(raw)
-            ss.ls_saved = raw
-            ss.started = True
-        except ValueError:
-            pass
-        st.rerun()
+    saved, old = json.loads(raw)
+    try:
+        if saved:
+            ss.profiles, current = pr.load_profiles(saved)
+            ss.ls_saved = saved
+            if current:
+                log_in(current)
+        elif old:
+            # прогресс из версии без регистрации — отдаём его ученику «Ученик», имя можно выбрать на входе
+            ss.profiles = {"Ученик": pr.load(old) | {"name": "Ученик"}}
+    except ValueError:
+        pass
+    st.rerun()
 
 
 def save_storage():
     if not ss.get("ls_loaded"):
         return
-    raw = pr.dump(ss.progress)
+    if ss.user:
+        ss.profiles[ss.user] = ss.progress
+    raw = pr.dump_profiles(ss.profiles, ss.user)
     if raw != ss.get("ls_saved"):
         streamlit_js_eval(js_expressions=f"localStorage.setItem('{STORE}', {json.dumps(raw)})",
                           key=f"ls_save_{hash(raw)}")
         ss.ls_saved = raw
 
 
+def log_in(name):
+    ss.user = name
+    ss.progress = ss.profiles[name]
+    ss.started = True
+
+
+def log_out():
+    """«Сменить ученика»: прогресс остаётся в браузере, а личные следы этой сессии убираются."""
+    save_storage()
+    for k in ("chat", "hist", "cards", "drawn"):
+        ss.pop(k, None)
+    ss.update(user="", progress=pr.new(), started=False, page="home")
+
+
 def wipe_storage():
-    streamlit_js_eval(js_expressions=f"localStorage.removeItem('{STORE}')", key=f"ls_wipe_{random.random()}")
-    ss.progress = pr.new()
-    ss.ls_saved = pr.dump(ss.progress)
+    ss.profiles.pop(ss.user, None)
+    log_out()
 
 
 load_storage()
@@ -510,7 +542,7 @@ SECTIONS = [("dict", "translate", "#4F46E5", "Умный словарь", "Пе�
 
 
 def page_welcome():
-    hero = images.asset("welcome") or images.asset("hero")
+    hero = BRIDGE
     c1, c2 = st.columns([1, 1], vertical_alignment="center", gap="large")
     with c1:
         st.markdown(f"""<div class="brand" style="border:none"><div class="logo" style="width:56px;height:56px">{mi("auto_stories", 32, "#fff")}</div>
@@ -518,22 +550,43 @@ def page_welcome():
 <div style="font-size:2.4rem;font-weight:800;color:#0F172A;line-height:1.1;margin:10px 0">Русский<br>без барьеров</div>
 <p style="color:#475569;font-size:1.05rem;max-width:440px">Незнакомое слово → понятное объяснение → пример → упражнение →
 своя речь. Для учеников 5–6 классов казахских школ. Помогает ИИ-помощник Көпір.</p>""", unsafe_allow_html=True)
-        st.button("Начать", type="primary", width="stretch", icon=":material/arrow_forward:",
-                  on_click=lambda: ss.update(started=True))
-        st.caption("Регистрация не нужна. Мы не спрашиваем имя, телефон и адрес. "
-                   "Прогресс сохраняется в этом браузере автоматически.")
+        if ss.profiles:
+            st.markdown("**Уже занимался? Выбери себя:**")
+            names = sorted(ss.profiles, key=lambda n: -pr.last_active(ss.profiles[n]))
+            for i in range(0, len(names), 2):
+                for col, n in zip(st.columns(2), names[i:i + 2]):
+                    p = ss.profiles[n]
+                    col.button(f"{n} · {p['grade'] or 'ученик'} · {p['xp']} XP", key="who_" + n, width="stretch",
+                               icon=":material/person:", on_click=log_in, args=(n,))
+            st.markdown("**Или зарегистрируйся:**")
+        with st.form("signup", border=True):
+            name = st.text_input("Как тебя зовут?", placeholder="Например: Айгерим", max_chars=30)
+            grade = st.radio("Класс", pr.GRADES, horizontal=True)
+            go_on = st.form_submit_button("Начать", type="primary", width="stretch", icon=":material/arrow_forward:")
+        if go_on:
+            clean = pr.clean_name(name)
+            if not clean:
+                st.error("Напиши только имя буквами, например «Айгерим» или «Нұрислам».")
+            else:
+                ss.profiles.setdefault(clean, pr.profile(clean, grade))
+                log_in(clean)
+                st.rerun()
+        st.caption("Достаточно имени — фамилия, телефон и адрес не нужны. Прогресс каждого ученика хранится "
+                   "только в этом браузере, поэтому на одном компьютере могут заниматься несколько учеников.")
     with c2:
-        st.markdown(visual(hero, "Казахстан"), unsafe_allow_html=True)
+        st.markdown(visual(hero, "Мост слов"), unsafe_allow_html=True)
 
 
 def page_home():
-    hero = images.asset("hero")
-    bg = f"background-image:url({src(hero)})" if hero else ""
-    st.markdown(f"""<div class="hero" style="{bg}"><div class="in"><h1>СӨЗ КӨПІРІ — Мост слов</h1>
+    mini = [(P["xp"], "XP"), (len(P["words"]), "слов изучено"), (len(pr.mastered(P)), "освоено"),
+            (len(pr.achievements(P)), "наград")]
+    st.markdown(f"""<div class="hero"><div class="in"><div class="hi">Сәлем, {esc(ss.user or "друг")}!</div>
+<h1>СӨЗ КӨПІРІ — Мост слов</h1>
 <div class="sub">Русский без барьеров</div>
 <p>Узнавай новые русские слова, понимай фразеологизмы, исправляй ошибки и учись говорить сам.
-ИИ-помощник Көпір объяснит простыми словами и подскажет по-казахски.</p></div>
-<div class="cr">{esc(images.credit(hero))}</div></div>""", unsafe_allow_html=True)
+ИИ-помощник Көпір объяснит простыми словами и подскажет по-казахски.</p>
+<div class="mini">{"".join(f"<span><b>{n}</b>{t}</span>" for n, t in mini)}</div></div>
+<img src="{src(BRIDGE)}" alt="Мост слов"></div>""", unsafe_allow_html=True)
 
     st.markdown("#### Какое слово ты хочешь узнать?")
     q = search_box("home_search", "Например: отважный, забота, бить баклуши", "Найти")
@@ -1037,12 +1090,23 @@ def page_route():
         for day, items in by_day.items():
             st.markdown(f"**{day}**  \n" + "  \n".join(items))
 
+    if len(ss.profiles) > 1:
+        st.markdown("#### Ученики на этом устройстве")
+        st.caption("Удобно учителю: видно, кто сколько прошёл на этом компьютере.")
+        rows = []
+        for n, p in sorted(ss.profiles.items(), key=lambda x: -x[1]["xp"]):
+            p = P if n == ss.user else p
+            rows.append({"Ученик": n, "Класс": p["grade"], "Уровень": pr.level(p)[0].split(" · ")[0], "XP": p["xp"],
+                         "Слов": len(p["words"]), "Освоено": len(pr.mastered(p)), "Упражнений": len(p["exercises"]),
+                         "Наград": len(pr.achievements(p)), "Последнее занятие": fmt_time(pr.last_active(p))})
+        st.dataframe(rows, width="stretch", hide_index=True)
+
     st.markdown("#### Сохранение")
     st.caption("Прогресс автоматически сохраняется в этом браузере и останется после выхода с сайта. "
                "Чтобы продолжить на другом устройстве — скачай файл и загрузи его там. "
-               "Если компьютер общий (например, в школе), нажми «Стереть мои данные» в конце занятия.")
+               "Если компьютер общий, в конце занятия нажми «Сменить ученика», а «Стереть мои данные» удалит твой профиль.")
     c1, c2, c3 = st.columns(3)
-    c1.download_button("Скачать мой прогресс", pr.dump(P), "soz_kopiri_progress.json", "application/json",
+    c1.download_button("Скачать мой прогресс", pr.dump(P), f"soz_kopiri_{ss.user}.json", "application/json",
                        width="stretch", icon=":material/download:")
     up = c2.file_uploader("Загрузить файл прогресса", type="json", label_visibility="collapsed")
     if c3.button("Стереть мои данные на этом устройстве", width="stretch", icon=":material/delete:"):
@@ -1050,7 +1114,7 @@ def page_route():
         st.rerun()
     if up and ss.get("loaded_file") != up.file_id:
         try:
-            ss.progress = pr.load(up.getvalue().decode("utf-8"))
+            ss.progress = pr.load(up.getvalue().decode("utf-8")) | {"name": ss.user, "grade": P["grade"]}
             ss.loaded_file = up.file_id
             st.success("Прогресс загружен!")
             st.rerun()
@@ -1136,7 +1200,7 @@ def page_about():
 каждом фото). Где подходящего фото нет, используется иллюстрация, созданная ИИ (Pollinations). По кнопке
 «Нарисуй» Gemini придумывает сцену, а Pollinations рисует новую картинку. Озвучивание — встроенный голос браузера.
 
-**Безопасность и данные.** Личные данные (ИИН, телефон, e-mail) блокируются до отправки в ИИ; регистрация не нужна;
+**Безопасность и данные.** Личные данные (ИИН, телефон, e-mail) блокируются до отправки в ИИ; для входа достаточно имени и класса, фамилия и контакты не нужны;
 прогресс хранится только в браузере ученика (localStorage) и в файле, который он сам скачивает; ключ API хранится
 на сервере; помощник отвечает только на темы русского языка.
 
@@ -1171,12 +1235,13 @@ with st.sidebar:
     for pid, (label, icon, _) in PAGES.items():
         st.button(label, key="nav_" + pid, icon=f":material/{icon}:", width="stretch", on_click=go, args=(pid,),
                   type="primary" if ss.page == pid else "secondary")
-    st.markdown(f'<div class="side-foot"><div class="av">{mi("person", 20, "#fff")}</div><div><div class="n">Ученик</div>'
-                f'<div class="s">{esc(pr.level(P)[0].split(" · ")[0])}</div></div>'
+    st.markdown(f'<div class="side-foot"><div class="av">{mi("person", 20, "#fff")}</div><div><div class="n">{esc(ss.user)}</div>'
+                f'<div class="s">{esc(P["grade"] or "ученик")} · {esc(pr.level(P)[0].split(" · ")[0])}</div></div>'
                 f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
+    st.button("Сменить ученика", key="logout", icon=":material/logout:", width="stretch", on_click=log_out)
 
 st.markdown(f'<div class="mhead"><div class="brand" style="border:none;padding:0;margin:0"><div class="logo" style="width:38px;height:38px">{LOGO}</div>'
-            f'<div><b>СӨЗ КӨПІРІ</b><span>Мост слов · 5–6 класс</span></div></div>'
+            f'<div><b>СӨЗ КӨПІРІ</b><span>{esc(ss.user)} · {esc(P["grade"] or "ученик")}</span></div></div>'
             f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
 with st.container(key="mnav"):
     for col, (pid, label) in zip(st.columns(len(MOBILE)), MOBILE.items()):
