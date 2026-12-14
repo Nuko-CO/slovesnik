@@ -145,6 +145,7 @@ figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgb
 
 .sec { background:#fff; border:1px solid var(--line); border-radius:18px; overflow:hidden; box-shadow:0 1px 3px rgba(15,23,42,.04); }
 .sec .im { position:relative; } .sec img { width:100%; aspect-ratio:16/10; object-fit:cover; display:block; }
+.sec img.art { aspect-ratio:12/5; }
 .sec .ic { position:absolute; left:12px; bottom:-18px; width:40px; height:40px; border-radius:12px; display:flex;
   align-items:center; justify-content:center; color:#fff; box-shadow:0 6px 14px rgba(15,23,42,.2); }
 .sec .b { padding:26px 16px 6px; } .sec .b b { font-size:1.05rem; color:var(--ink); }
@@ -191,7 +192,7 @@ figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgb
   .st-key-topbar [data-testid="stColumn"]:nth-child(2) { display:none; }
   .st-key-topbar [data-testid="stColumn"]:not(:nth-child(2)) { flex:1 1 0 !important; }
   .card { padding:16px; } .card h2 { font-size:1.6rem; } .wc, .trio { grid-template-columns:1fr; }
-  .sec img, .sec .noimg { aspect-ratio:auto; height:150px; } .sec .b div { min-height:0; }
+  .sec img, .sec .noimg { aspect-ratio:auto; height:150px; } .sec img.art { height:auto; aspect-ratio:12/5; } .sec .b div { min-height:0; }
   .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
   .st-key-stats [data-testid="stColumn"] { min-width:0 !important; flex:1 1 0 !important; width:auto !important; }
   .stat { flex-direction:column; text-align:center; padding:12px 6px; gap:6px; } .stat .n { font-size:1.3rem; } .stat .l { font-size:.72rem; }
@@ -564,8 +565,9 @@ def page_home():
     st.markdown("#### Разделы")
     for row in range(0, len(SECTIONS), 3):
         for col, (pid, icon, color, title, desc, pic) in zip(st.columns(3), SECTIONS[row:row + 3]):
-            path = images.asset(pic)
-            img = f'<img src="{src(path)}" alt="{esc(title)}">' if path else '<div class="noimg" style="aspect-ratio:16/10"></div>'
+            path = images.ROOT / "assets" / "sections" / f"{pid}.jpg"
+            path = path if path.exists() else images.asset(pic)
+            img = f'<img class="art" src="{src(path)}" alt="{esc(title)}">' if path else '<div class="noimg" style="aspect-ratio:12/5"></div>'
             col.markdown(f'<div class="sec"><div class="im">{img}<div class="ic" style="background:{color}">{mi(icon, 22, "#fff")}</div></div>'
                          f'<div class="b"><b>{esc(title)}</b><div>{esc(desc)}</div></div></div>', unsafe_allow_html=True)
             col.button("Открыть", key="sec_" + pid, width="stretch", on_click=go, args=(pid,),
