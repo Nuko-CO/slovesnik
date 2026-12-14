@@ -3,9 +3,12 @@ import base64
 import csv
 import datetime
 import html
+import importlib
 import io
 import json
+import os
 import random
+import sys
 
 import streamlit as st
 import streamlit.components.v1 as components
@@ -17,6 +20,16 @@ import images
 import kb
 import progress as pr
 from llm import LLMError
+
+
+# После git pull сервер перезапускает только app.py, а импортированные модули остаются старыми в памяти —
+# перечитываем те, чей файл изменился.
+for _mod in (sys.modules["llm"], guard, kb, brain, images, pr):
+    _mtime = os.path.getmtime(_mod.__file__)
+    if getattr(_mod, "_loaded_mtime", None) != _mtime:
+        importlib.reload(_mod)
+        _mod._loaded_mtime = _mtime
+LLMError = sys.modules["llm"].LLMError
 
 st.set_page_config(page_title="СӨЗ КӨПІРІ — Мост слов", page_icon=":material/menu_book:", layout="wide",
                    initial_sidebar_state="expanded")
