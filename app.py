@@ -1498,7 +1498,7 @@ with st.sidebar:
     st.button("Выйти", key="logout", icon=":material/logout:", width="stretch", on_click=log_out)
 
 st.markdown(f'<div class="mhead"><div class="brand" style="border:none;padding:0;margin:0"><div class="logo" style="width:38px;height:38px">{LOGO}</div>'
-            f'<div><b>СӨЗ КӨПІРІ</b><span>{esc(P["name"] or ss.user)} · {esc(P["grade"] or "ученик")}</span></div></div>'
+            f'<div><b>СӨЗ КӨПІРІ</b><span>{esc(P["name"] or ss.user)} · {esc(P["grade"] or "ученик") if ss.role == "student" else "администратор"}</span></div></div>'
             f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
 with st.container(key="mnav"):
     for col, (pid, label) in zip(st.columns(len(MOBILE)), MOBILE.items()):
@@ -1506,13 +1506,14 @@ with st.container(key="mnav"):
                    type="primary" if ss.page == pid else "secondary")
 
 with st.container(key="topbar"):
-    c1, c2, c3 = st.columns([1.3, 6, 1.6], vertical_alignment="center")
+    c1, c2, c3, c4 = st.columns([1.3, 5, 1.6, 1.2], vertical_alignment="center")
     if ss.page != "home":
         c1.button("Назад", key="back", icon=":material/arrow_back:", on_click=go_back, width="stretch")
     c2.markdown(f'<div class="crumbs" style="color:#334155">{mi("verified_user", 18, "#059669")} '
                 f'Школа с нерусским языком обучения (Қазақстан)</div>', unsafe_allow_html=True)
     if ss.page != "home":
         c3.button("На главную", key="tohome", icon=":material/home:", on_click=go, args=("home",), width="stretch")
+    c4.button("Выйти", key="logout_top", icon=":material/logout:", on_click=log_out, width="stretch")
 
 PAGES.get(ss.page, PAGES["home"])[2]()
 st.markdown('<div class="note">СӨЗ КӨПІРІ — учебный прототип. ИИ может ошибаться: проверяй ответы с учителем. '
