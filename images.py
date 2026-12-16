@@ -1,4 +1,5 @@
-"""Картинки: фото со свободной лицензией (assets/photo), иллюстрации ИИ (assets/img) и генерация через Pollinations."""
+"""Картинки: иллюстрации проекта (assets/art), фото со свободной лицензией (assets/photo),
+иллюстрации ИИ (assets/img) и генерация через Pollinations."""
 import io
 import json
 import os
@@ -12,6 +13,7 @@ from PIL import Image
 from llm import LLMError
 
 ROOT = pathlib.Path(__file__).resolve().parent
+ART_DIR = ROOT / "assets" / "art"
 IMG_DIR = ROOT / "assets" / "img"
 PHOTO_DIR = ROOT / "assets" / "photo"
 _CREDITS = ROOT / "assets" / "photo_credits.json"
@@ -32,8 +34,8 @@ class ImageError(LLMError):
 
 
 def asset(key):
-    """Сначала фото, затем иллюстрация ИИ; None, если нет ни того, ни другого."""
-    for folder in (PHOTO_DIR, IMG_DIR):
+    """Сначала иллюстрация проекта, затем фото, затем иллюстрация ИИ; None, если нет ничего."""
+    for folder in (ART_DIR, PHOTO_DIR, IMG_DIR):
         path = folder / f"{key}.jpg"
         if path.exists():
             return path
@@ -50,6 +52,8 @@ def credit(path):
     """Подпись автора для фото (лицензии CC требуют указывать автора); для иллюстраций ИИ — пометка."""
     if path is None:
         return ""
+    if path.parent == ART_DIR:
+        return "Иллюстрация проекта"
     if path.parent == PHOTO_DIR:
         c = CREDITS.get(path.stem)
         return f"Фото: {c['creator'] or 'автор неизвестен'} · {c['license']}" if c else ""
