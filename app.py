@@ -1493,7 +1493,7 @@ with st.sidebar:
         st.button(label, key="nav_" + pid, icon=f":material/{icon}:", width="stretch", on_click=go, args=(pid,),
                   type="primary" if ss.page == pid else "secondary")
     st.markdown(f'<div class="side-foot"><div class="av">{mi("person", 20, "#fff")}</div><div><div class="n">{esc(P["name"] or ss.user)}</div>'
-                f'<div class="s">{esc(P["grade"] or "ученик")} · {esc(pr.level(P)[0].split(" · ")[0]) if ss.role == "student" else "админ"}</div></div>'
+                f'<div class="s">{esc(P["grade"] or "ученик") + " · " + esc(pr.level(P)[0].split(" · ")[0]) if ss.role == "student" else "администратор"}</div></div>'
                 f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
     st.button("Выйти", key="logout", icon=":material/logout:", width="stretch", on_click=log_out)
 
