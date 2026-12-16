@@ -11,6 +11,7 @@ import os
 import random
 import sys
 
+import requests
 import streamlit as st
 import streamlit.components.v1 as components
 from streamlit_js_eval import streamlit_js_eval
@@ -260,15 +261,18 @@ def secret(name, default=""):
 def get_store():
     """Одно хранилище на весь сервер: его видят все сессии, в том числе админ-панель."""
     token, repo = secret("DATA_GITHUB_TOKEN"), secret("DATA_GITHUB_REPO")
-    backend = sto.GitHubBackend(repo, token) if token and repo else sto.LocalBackend(images.ROOT / "data")
-    return sto.Store(backend)
+    local = sto.LocalBackend(images.ROOT / "data")
+    if not (token and repo):
+        return sto.Store(local)
+    try:
+        return sto.Store(sto.GitHubBackend(repo, token))
+    except (sto.StoreError, requests.RequestException) as e:
+        # сайт не должен падать для учеников — работаем во временном хранилище, админ видит причину
+        local.label += f" (GitHub недоступен: {e}; после исправления — Reboot app)"
+        return sto.Store(local)
 
 
-try:
-    DB = get_store()
-except Exception as e:
-    st.error(f"Не удалось загрузить данные учеников: {e}")
-    st.stop()
+DB = get_store()
 ADMIN_LOGIN = secret("ADMIN_LOGIN", "admin").lower()
 
 
