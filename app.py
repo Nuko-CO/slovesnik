@@ -2,6 +2,7 @@
 import base64
 import csv
 import datetime
+import hmac
 import html
 import importlib
 import io
@@ -19,12 +20,13 @@ import guard
 import images
 import kb
 import progress as pr
+import store as sto
 from llm import LLMError
 
 
 # После git pull сервер перезапускает только app.py, а импортированные модули остаются старыми в памяти —
 # перечитываем те, чей файл изменился.
-for _mod in (sys.modules["llm"], guard, kb, brain, images, pr):
+for _mod in (sys.modules["llm"], guard, kb, brain, images, pr, sto):
     _mtime = os.path.getmtime(_mod.__file__)
     if getattr(_mod, "_loaded_mtime", None) != _mtime:
         importlib.reload(_mod)
@@ -38,16 +40,16 @@ ss = st.session_state
 ss.setdefault("page", "home")
 ss.setdefault("started", False)
 ss.setdefault("progress", pr.new())
-ss.setdefault("profiles", {})
 ss.setdefault("user", "")
+ss.setdefault("role", "")
+ss.setdefault("logged", set())
 ss.setdefault("cards", {})
 ss.setdefault("drawn", {})
 ss.setdefault("feedback", [])
 ss.setdefault("ai_calls", 0)
 AI_LIMIT = 80
 DAILY_GOAL = 5
-STORE = "soz_kopiri_profiles"
-OLD_STORE = "soz_kopiri_progress"
+SESSION_KEY = "soz_kopiri_session"
 BRIDGE = images.ROOT / "assets" / "bridge.jpg"
 
 st.markdown("""
@@ -217,8 +219,8 @@ figure.pic figcaption { position:absolute; right:8px; bottom:8px; background:rgb
   .st-key-topbar [data-testid="stColumn"]:not(:nth-child(2)) { flex:1 1 0 !important; }
   .card { padding:16px; } .card h2 { font-size:1.6rem; } .wc, .trio { grid-template-columns:1fr; }
   .sec img, .sec .noimg { aspect-ratio:auto; height:150px; } .sec img.art { height:auto; aspect-ratio:12/5; } .sec .b div { min-height:0; }
-  .st-key-stats [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
-  .st-key-stats [data-testid="stColumn"] { min-width:0 !important; flex:1 1 0 !important; width:auto !important; }
+  [class*="st-key-stats"] [data-testid="stHorizontalBlock"] { flex-wrap:nowrap; gap:8px; }
+  [class*="st-key-stats"] [data-testid="stColumn"] { min-width:0 !important; flex:1 1 0 !important; width:auto !important; }
   .stat { flex-direction:column; text-align:center; padding:12px 6px; gap:6px; } .stat .n { font-size:1.3rem; } .stat .l { font-size:.72rem; }
 }
 </style>""", unsafe_allow_html=True)
@@ -245,64 +247,105 @@ MASCOT = """<svg width="{w}" viewBox="0 0 120 120" role="img" aria-label="Көп
 esc = html.escape
 
 
-# ---------- хранение прогресса в браузере ----------
+# ---------- учётные записи и хранение прогресса ----------
 
-def load_storage():
-    """Ученики и их прогресс подхватываются из localStorage этого браузера (на сервере не хранится)."""
+def secret(name, default=""):
+    try:
+        return st.secrets.get(name, default)
+    except Exception:
+        return os.environ.get(name, default)
+
+
+@st.cache_resource(show_spinner="Загружаем данные учеников…")
+def get_store():
+    """Одно хранилище на весь сервер: его видят все сессии, в том числе админ-панель."""
+    token, repo = secret("DATA_GITHUB_TOKEN"), secret("DATA_GITHUB_REPO")
+    backend = sto.GitHubBackend(repo, token) if token and repo else sto.LocalBackend(images.ROOT / "data")
+    return sto.Store(backend)
+
+
+try:
+    DB = get_store()
+except Exception as e:
+    st.error(f"Не удалось загрузить данные учеников: {e}")
+    st.stop()
+ADMIN_LOGIN = secret("ADMIN_LOGIN", "admin").lower()
+
+
+def admin_token():
+    """Токен «запомнить меня» для админа меняется вместе с паролем из секретов."""
+    return hmac.new(secret("ADMIN_PASSWORD").encode(), b"soz-kopiri-admin", "sha256").hexdigest()
+
+
+def is_admin(login, password):
+    return bool(secret("ADMIN_PASSWORD")) and login == ADMIN_LOGIN and hmac.compare_digest(
+        password.encode(), secret("ADMIN_PASSWORD").encode())
+
+
+def load_session():
+    """Вход без пароля, если ученик раньше отметил «Запомнить меня» в этом браузере."""
     if ss.get("ls_loaded"):
         return
-    raw = streamlit_js_eval(js_expressions=f"JSON.stringify([localStorage.getItem('{STORE}'), "
-                                           f"localStorage.getItem('{OLD_STORE}')])", key="ls_load")
+    raw = streamlit_js_eval(js_expressions=f"JSON.stringify(localStorage.getItem('{SESSION_KEY}'))", key="ls_load")
     if raw is None:
         return
     ss.ls_loaded = True
-    saved, old = json.loads(raw)
-    try:
-        if saved:
-            ss.profiles, current = pr.load_profiles(saved)
-            ss.ls_saved = saved
-            if current:
-                log_in(current)
-        elif old:
-            # прогресс из версии без регистрации — отдаём его ученику «Ученик», имя можно выбрать на входе
-            ss.profiles = {"Ученик": pr.load(old) | {"name": "Ученик"}}
-    except ValueError:
-        pass
-    st.rerun()
+    login, _, token = (json.loads(raw) or "").partition(":")
+    ss.ls_value = ss.ls_written = json.loads(raw)
+    if login == ADMIN_LOGIN and secret("ADMIN_PASSWORD") and hmac.compare_digest(token, admin_token()):
+        log_in_admin()
+    elif DB.check_session(login, token):
+        log_in(login, token)
 
 
-def save_storage():
-    if not ss.get("ls_loaded"):
+def sync_session():
+    """Записывает в localStorage токен входа (или стирает его после выхода)."""
+    value = ss.get("ls_value")
+    if not ss.get("ls_loaded") or value == ss.get("ls_written"):
         return
-    if ss.user:
-        ss.profiles[ss.user] = ss.progress
-    raw = pr.dump_profiles(ss.profiles, ss.user)
-    if raw != ss.get("ls_saved"):
-        streamlit_js_eval(js_expressions=f"localStorage.setItem('{STORE}', {json.dumps(raw)})",
-                          key=f"ls_save_{hash(raw)}")
-        ss.ls_saved = raw
+    js = (f"localStorage.setItem('{SESSION_KEY}', {json.dumps(value)})" if value
+          else f"localStorage.removeItem('{SESSION_KEY}')")
+    streamlit_js_eval(js_expressions=js, key=f"ls_sync_{hash(value)}_{random.random()}")
+    ss.ls_written = value
 
 
-def log_in(name):
-    ss.user = name
-    ss.progress = ss.profiles[name]
-    ss.started = True
+def log_in(login, token=None):
+    user = DB.user(login)
+    ss.update(user=login, role="student", token=token, started=True, page="home")
+    ss.progress = DB.progress(login) or pr.profile(user["name"], user["grade"])
+    ss.progress.update(name=user["name"], grade=user["grade"])
+
+
+def log_in_admin():
+    ss.update(user=ADMIN_LOGIN, role="admin", token=None, started=True, page="admin",
+              progress=pr.profile("Администратор", ""))
 
 
 def log_out():
-    """«Сменить ученика»: прогресс остаётся в браузере, а личные следы этой сессии убираются."""
-    save_storage()
-    for k in ("chat", "hist", "cards", "drawn"):
+    """Выход: прогресс уже в хранилище, а из браузера убираем токен входа и следы сессии."""
+    save_progress()
+    if ss.role == "student":
+        DB.drop_session(ss.user, ss.get("token"))
+    for k in ("chat", "hist", "cards", "drawn", "token"):
         ss.pop(k, None)
-    ss.update(user="", progress=pr.new(), started=False, page="home")
+    ss.update(user="", role="", progress=pr.new(), started=False, page="home", logged=set(), ls_value=None)
 
 
-def wipe_storage():
-    ss.profiles.pop(ss.user, None)
-    log_out()
+def save_progress():
+    if ss.role == "student":
+        DB.save_progress(ss.user, ss.progress)
 
 
-load_storage()
+def log_prompt(text, blocked=""):
+    """Каждый запрос ученика попадает в журнал, который видит админ (повторы в одной сессии — один раз)."""
+    text = (text or "").strip()
+    if ss.role != "student" or not text or (ss.page, text) in ss.logged:
+        return
+    ss.logged.add((ss.page, text))
+    DB.log_prompt(ss.user, ss.page, text, blocked)
+
+
+load_session()
 P = ss.progress
 
 
@@ -360,6 +403,7 @@ def ai(fn, *args, spinner="Көпір думает…", **kw):
 
 def safe_input(text):
     err = guard.check(text)
+    log_prompt(text, err or "")
     if err:
         st.warning(err)
     return err is None
@@ -554,6 +598,67 @@ SECTIONS = [("dict", "translate", "#4F46E5", "Умный словарь", "Пе�
             ("route", "trending_up", "#0EA5E9", "Мой словарный маршрут", "Прогресс, личный словарь, награды", "w_31")]
 
 
+def remember(login, token):
+    ss.ls_value = f"{login}:{token}" if token else None
+
+
+def sign_in_form():
+    with st.form("signin", border=True):
+        login = st.text_input("Логин", max_chars=20, placeholder="Например: aigerim5")
+        password = st.text_input("Пароль", type="password", max_chars=64)
+        keep = st.checkbox("Запомнить меня на этом устройстве", value=True)
+        sent = st.form_submit_button("Войти", type="primary", width="stretch", icon=":material/login:")
+    if not sent:
+        return
+    if ss.get("fail_until", 0) > datetime.datetime.now().timestamp():
+        st.error("Слишком много неудачных попыток. Подожди полминуты.")
+        return
+    login = login.strip().lower()
+    if is_admin(login, password):
+        log_in_admin()
+        remember(login, admin_token() if keep else None)
+    elif DB.check_password(login, password):
+        log_in(login, DB.new_session(login) if keep else None)
+        remember(login, ss.token)
+    else:
+        ss.fails = ss.get("fails", 0) + 1
+        if ss.fails >= 5:
+            ss.fails, ss.fail_until = 0, datetime.datetime.now().timestamp() + 30
+        st.error("Неверный логин или пароль.")
+        return
+    st.rerun()
+
+
+def sign_up_form():
+    with st.form("signup", border=True):
+        name = st.text_input("Как тебя зовут?", placeholder="Например: Айгерим", max_chars=30)
+        grade = st.radio("Класс", pr.GRADES, horizontal=True)
+        login = st.text_input("Придумай логин", max_chars=20, placeholder="латиница и цифры, например aigerim5")
+        c1, c2 = st.columns(2)
+        password = c1.text_input("Пароль", type="password", max_chars=64, help="Не меньше 6 символов")
+        again = c2.text_input("Повтори пароль", type="password", max_chars=64)
+        keep = st.checkbox("Запомнить меня на этом устройстве", value=True, key="keep_up")
+        sent = st.form_submit_button("Зарегистрироваться", type="primary", width="stretch",
+                                     icon=":material/arrow_forward:")
+    if not sent:
+        return
+    clean, login = pr.clean_name(name), sto.clean_login(login)
+    if not clean:
+        st.error("Напиши только имя буквами, например «Айгерим» или «Нұрислам».")
+    elif not login or login == ADMIN_LOGIN:
+        st.error("Логин — от 3 до 20 латинских букв, цифр или «_», например aigerim5.")
+    elif len(password) < 6:
+        st.error("Пароль должен быть не короче 6 символов.")
+    elif password != again:
+        st.error("Пароли не совпадают.")
+    elif err := DB.register(login, password, clean, grade):
+        st.error(err)
+    else:
+        log_in(login, DB.new_session(login) if keep else None)
+        remember(login, ss.token)
+        st.rerun()
+
+
 def page_welcome():
     hero = BRIDGE
     c1, c2 = st.columns([1, 1], vertical_alignment="center", gap="large")
@@ -563,29 +668,13 @@ def page_welcome():
 <div style="font-size:2.4rem;font-weight:800;color:#0F172A;line-height:1.1;margin:10px 0">Русский<br>без барьеров</div>
 <p style="color:#475569;font-size:1.05rem;max-width:440px">Незнакомое слово → понятное объяснение → пример → упражнение →
 своя речь. Для учеников 5–6 классов казахских школ. Помогает ИИ-помощник Көпір.</p>""", unsafe_allow_html=True)
-        if ss.profiles:
-            st.markdown("**Уже занимался? Выбери себя:**")
-            names = sorted(ss.profiles, key=lambda n: -pr.last_active(ss.profiles[n]))
-            for i in range(0, len(names), 2):
-                for col, n in zip(st.columns(2), names[i:i + 2]):
-                    p = ss.profiles[n]
-                    col.button(f"{n} · {p['grade'] or 'ученик'} · {p['xp']} XP", key="who_" + n, width="stretch",
-                               icon=":material/person:", on_click=log_in, args=(n,))
-            st.markdown("**Или зарегистрируйся:**")
-        with st.form("signup", border=True):
-            name = st.text_input("Как тебя зовут?", placeholder="Например: Айгерим", max_chars=30)
-            grade = st.radio("Класс", pr.GRADES, horizontal=True)
-            go_on = st.form_submit_button("Начать", type="primary", width="stretch", icon=":material/arrow_forward:")
-        if go_on:
-            clean = pr.clean_name(name)
-            if not clean:
-                st.error("Напиши только имя буквами, например «Айгерим» или «Нұрислам».")
-            else:
-                ss.profiles.setdefault(clean, pr.profile(clean, grade))
-                log_in(clean)
-                st.rerun()
-        st.caption("Достаточно имени — фамилия, телефон и адрес не нужны. Прогресс каждого ученика хранится "
-                   "только в этом браузере, поэтому на одном компьютере могут заниматься несколько учеников.")
+        t_in, t_up = st.tabs([":material/login: Вход", ":material/person_add: Регистрация"])
+        with t_in:
+            sign_in_form()
+        with t_up:
+            sign_up_form()
+        st.caption("Фамилия, телефон и адрес не нужны. Прогресс и запросы сохраняются на сервере, "
+                   "их видит учитель. Забыл пароль — попроси учителя задать новый.")
     with c2:
         st.markdown(visual(hero, "Мост слов"), unsafe_allow_html=True)
 
@@ -593,7 +682,7 @@ def page_welcome():
 def page_home():
     mini = [(P["xp"], "XP"), (len(P["words"]), "слов изучено"), (len(pr.mastered(P)), "освоено"),
             (len(pr.achievements(P)), "наград")]
-    st.markdown(f"""<div class="hero"><div class="in"><div class="hi">Сәлем, {esc(ss.user or "друг")}!</div>
+    st.markdown(f"""<div class="hero"><div class="in"><div class="hi">Сәлем, {esc(P["name"] or "друг")}!</div>
 <h1>СӨЗ КӨПІРІ — Мост слов</h1>
 <div class="sub">Русский без барьеров</div>
 <p>Узнавай новые русские слова, понимай фразеологизмы, исправляй ошибки и учись говорить сам.
@@ -812,7 +901,9 @@ def page_phrases():
         phrase_detail(ss.phrase_open)
         return
     c1, c2 = st.columns([2, 3])
-    q = kb.norm(c1.text_input("Поиск", placeholder="Найти выражение", label_visibility="collapsed"))
+    q = c1.text_input("Поиск", placeholder="Найти выражение", label_visibility="collapsed")
+    log_prompt(q)
+    q = kb.norm(q)
     cat = c2.pills("Категория", ["Все", *kb.PHRASE_CATEGORIES], default="Все", label_visibility="collapsed",
                    key="phr_cat")
     items = [p for p in kb.PHRASES if (not q or q in kb.norm(p["phrase"]) or q in kb.norm(p["meaning"]))
@@ -837,6 +928,7 @@ def mistake_exercise(m, key):
     c1, c2 = st.columns([3, 1], vertical_alignment="bottom")
     given = c1.text_input("Попробуй сам: " + task, key=key)
     if c2.button("Проверить", key=key + "_btn", width="stretch") and given.strip():
+        log_prompt(given)
         ok = brain.answer_ok(given, answer)
         pr.exercise(P, "mistakes", int(ok), 1, m["id"], [] if ok else [m["type"]])
         ss[key + "_res"] = ok
@@ -888,7 +980,9 @@ def page_mistakes():
 def page_pictures():
     page_head("Слово в картинке", "Визуальный словарь: смотри на фото, слушай слово и запоминай без перевода.")
     c1, c2 = st.columns([2, 3])
-    q = kb.norm(c1.text_input("Поиск", placeholder="Найти слово", label_visibility="collapsed", key="pic_q"))
+    q = c1.text_input("Поиск", placeholder="Найти слово", label_visibility="collapsed", key="pic_q")
+    log_prompt(q)
+    q = kb.norm(q)
     cat = c2.pills("Тема", ["Все", *kb.WORD_CATEGORIES], default="Все", label_visibility="collapsed", key="pic_cat")
     words = [w for w in kb.WORDS if (cat in (None, "Все") or kb.WORD_CAT[w["word"]] == cat)
              and (not q or q in kb.norm(w["word"]) or q in kb.norm(w["kz"]))]
@@ -1027,8 +1121,11 @@ def ring(share, label):
 <text x="90" y="116" text-anchor="middle" font-size="12" fill="#64748B" font-family="Inter">{label}</text></svg>"""
 
 
+KZ_TZ = datetime.timezone(datetime.timedelta(hours=5))
+
+
 def fmt_time(ts):
-    return datetime.datetime.fromtimestamp(ts).strftime("%d.%m %H:%M") if ts else ""
+    return datetime.datetime.fromtimestamp(ts, KZ_TZ).strftime("%d.%m %H:%M") if ts else ""
 
 
 def page_route():
@@ -1097,34 +1194,26 @@ def page_route():
                                       f"{e['score']}/{e['max']}") for e in P["exercises"]]
         by_day = {}
         for ts, text in sorted(events, reverse=True)[:60]:
-            by_day.setdefault(datetime.datetime.fromtimestamp(ts).strftime("%d.%m.%Y"), []).append(text)
+            by_day.setdefault(datetime.datetime.fromtimestamp(ts, KZ_TZ).strftime("%d.%m.%Y"), []).append(text)
         if not by_day:
             st.caption("История занятий пока пуста.")
         for day, items in by_day.items():
             st.markdown(f"**{day}**  \n" + "  \n".join(items))
 
-    if len(ss.profiles) > 1:
-        st.markdown("#### Ученики на этом устройстве")
-        st.caption("Удобно учителю: видно, кто сколько прошёл на этом компьютере.")
-        rows = []
-        for n, p in sorted(ss.profiles.items(), key=lambda x: -x[1]["xp"]):
-            p = P if n == ss.user else p
-            rows.append({"Ученик": n, "Класс": p["grade"], "Уровень": pr.level(p)[0].split(" · ")[0], "XP": p["xp"],
-                         "Слов": len(p["words"]), "Освоено": len(pr.mastered(p)), "Упражнений": len(p["exercises"]),
-                         "Наград": len(pr.achievements(p)), "Последнее занятие": fmt_time(pr.last_active(p))})
-        st.dataframe(rows, width="stretch", hide_index=True)
-
     st.markdown("#### Сохранение")
-    st.caption("Прогресс автоматически сохраняется в этом браузере и останется после выхода с сайта. "
-               "Чтобы продолжить на другом устройстве — скачай файл и загрузи его там. "
-               "Если компьютер общий, в конце занятия нажми «Сменить ученика», а «Стереть мои данные» удалит твой профиль.")
+    st.caption("Прогресс сохраняется автоматически в твоём аккаунте — войди с логином и паролем на любом "
+               "устройстве и продолжай. Файл прогресса — запасная копия. Если компьютер общий, "
+               "в конце занятия нажми «Выйти».")
     c1, c2, c3 = st.columns(3)
     c1.download_button("Скачать мой прогресс", pr.dump(P), f"soz_kopiri_{ss.user}.json", "application/json",
                        width="stretch", icon=":material/download:")
     up = c2.file_uploader("Загрузить файл прогресса", type="json", label_visibility="collapsed")
-    if c3.button("Стереть мои данные на этом устройстве", width="stretch", icon=":material/delete:"):
-        wipe_storage()
-        st.rerun()
+    with c3.popover("Удалить мой аккаунт", icon=":material/delete:", width="stretch"):
+        st.caption("Аккаунт, прогресс и запросы будут удалены без возможности восстановления.")
+        if st.button("Да, удалить", type="primary", disabled=ss.role != "student"):
+            DB.delete(ss.user)
+            log_out()
+            st.rerun()
     if up and ss.get("loaded_file") != up.file_id:
         try:
             ss.progress = pr.load(up.getvalue().decode("utf-8")) | {"name": ss.user, "grade": P["grade"]}
@@ -1213,9 +1302,9 @@ def page_about():
 каждом фото). Где подходящего фото нет, используется иллюстрация, созданная ИИ (Pollinations). По кнопке
 «Нарисуй» Gemini придумывает сцену, а Pollinations рисует новую картинку. Озвучивание — встроенный голос браузера.
 
-**Безопасность и данные.** Личные данные (ИИН, телефон, e-mail) блокируются до отправки в ИИ; для входа достаточно имени и класса, фамилия и контакты не нужны;
-прогресс хранится только в браузере ученика (localStorage) и в файле, который он сам скачивает; ключ API хранится
-на сервере; помощник отвечает только на темы русского языка.
+**Безопасность и данные.** Личные данные (ИИН, телефон, e-mail) блокируются до отправки в ИИ; для входа нужны имя, класс, логин и пароль — фамилия и контакты не нужны;
+пароли хранятся только в виде хэша (PBKDF2), прогресс и запросы учеников — в закрытом хранилище, их видит
+только учитель-администратор; ключ API хранится на сервере; помощник отвечает только на темы русского языка.
 
 **Авторы:** Ақжол Жанат, Анвар Динара, Ибрагим Қызжібек, Иристаева Лобар — группа 6В01704 24-111, 3 курс,
 ОП 6B01704 «Русский язык и литература в школах с нерусским языком обучения», КазНацЖенПУ.
@@ -1225,6 +1314,152 @@ def page_about():
         for key, c in sorted(images.CREDITS.items()):
             name = images.PROMPTS.get(key, {}).get("ru", key)
             st.markdown(f"- **{name}** — {c['creator'] or 'автор неизвестен'}, {c['license']}, [источник]({c['source']})")
+
+
+PAGE_NAMES = {"home": "Главная", "dict": "Словарь", "phrases": "Фразеологизмы", "mistakes": "Ошибки",
+              "pictures": "Картинки", "speech": "Речь", "route": "Маршрут", "chat": "ИИ-чат"}
+
+
+def student_rows(students):
+    rows = []
+    for login, user, p, prompts in students:
+        p = p or pr.new()
+        last = max(pr.last_active(p), max((q["time"] for q in prompts), default=0))
+        rows.append({"Логин": login, "Имя": user["name"], "Класс": user["grade"],
+                     "Уровень": pr.level(p)[0].split(" · ")[0], "XP": p["xp"], "Слов": len(p["words"]),
+                     "Освоено": len(pr.mastered(p)), "Фразеол.": len(p["phrases"]), "Упражнений": len(p["exercises"]),
+                     "Запросов": len(prompts), "Наград": len(pr.achievements(p)),
+                     "Последнее занятие": fmt_time(last) if last else "—",
+                     "Регистрация": fmt_time(user.get("created"))})
+    return sorted(rows, key=lambda r: -r["XP"])
+
+
+def prompt_rows(students):
+    rows = [{"Когда": q["time"], "Логин": login, "Имя": user["name"], "Раздел": PAGE_NAMES.get(q["section"], q["section"]),
+             "Запрос": q["text"], "Заблокирован": q.get("blocked", "")}
+            for login, user, _, prompts in students for q in prompts]
+    return sorted(rows, key=lambda r: -r["Когда"])
+
+
+def csv_text(rows):
+    buf = io.StringIO()
+    if rows:
+        w = csv.DictWriter(buf, fieldnames=list(rows[0]))
+        w.writeheader()
+        w.writerows(rows)
+    return "\ufeff" + buf.getvalue()
+
+
+def admin_student(login, user, p, prompts):
+    p = p or pr.new()
+    name, nxt = pr.level(p)
+    st.markdown(f"#### {esc(user['name'])} · {esc(user['grade'])} · логин `{login}`")
+    with st.container(key="stats_student"):
+        for col, (n, label) in zip(st.columns(4), [(p["xp"], "XP"), (len(p["words"]), "Слов"),
+                                                   (len(pr.mastered(p)), "Освоено"), (len(prompts), "Запросов")]):
+            col.markdown(f'<div class="stat"><div><div class="n">{n}</div><div class="l">{label}</div></div></div>',
+                         unsafe_allow_html=True)
+    st.markdown(f"**Уровень:** {esc(name)} · **Награды:** {esc(', '.join(' '.join(t.split()[1:]) for t in pr.achievements(p)) or 'пока нет')}")
+    c1, c2 = st.columns(2)
+    with c1:
+        st.markdown("**Освоенные слова**")
+        st.markdown(chips(pr.mastered(p), "green") or "—", unsafe_allow_html=True)
+        st.markdown("**Часто путает**")
+        st.markdown(chips(pr.confused(p), "red") or "—", unsafe_allow_html=True)
+        st.markdown("**Личный словарь**")
+        st.markdown(chips(p["saved"]) or "—", unsafe_allow_html=True)
+    with c2:
+        if p["mistake_types"]:
+            st.markdown("**Ошибки по типам**")
+            st.bar_chart({k or "другое": v for k, v in p["mistake_types"].items()}, color="#4F46E5", height=220)
+    if p["exercises"]:
+        st.markdown("**Упражнения**")
+        st.dataframe([{"Раздел": SECTION_NAMES.get(e["section"], e["section"]), "Задание": e["title"],
+                       "Баллы": f"{e['score']} / {e['max']}", "Когда": fmt_time(e.get("time"))}
+                      for e in reversed(p["exercises"])], width="stretch", hide_index=True, height=240)
+    st.markdown("**Запросы ученика**")
+    if prompts:
+        st.dataframe([{"Когда": fmt_time(q["time"]), "Раздел": PAGE_NAMES.get(q["section"], q["section"]),
+                       "Запрос": q["text"], "Заблокирован": q.get("blocked", "")} for q in reversed(prompts)],
+                     width="stretch", hide_index=True, height=280)
+    else:
+        st.caption("Запросов пока нет.")
+
+    st.markdown("**Управление аккаунтом**")
+    c1, c2 = st.columns(2)
+    with c1.form(f"pw_{login}", border=True):
+        new_pw = st.text_input("Новый пароль ученику", type="password", max_chars=64)
+        if st.form_submit_button("Задать пароль", icon=":material/key:"):
+            if len(new_pw) < 6:
+                st.error("Пароль должен быть не короче 6 символов.")
+            else:
+                DB.set_password(login, new_pw)
+                st.success("Пароль изменён. Ученик войдёт с новым паролем, старые входы сброшены.")
+    with c2.popover("Удалить ученика", icon=":material/delete:"):
+        st.caption(f"Аккаунт «{login}», прогресс и запросы будут удалены навсегда.")
+        if st.button("Да, удалить", type="primary", key=f"del_{login}"):
+            DB.delete(login)
+            ss.pop("adm_pick", None)
+            st.rerun()
+
+
+def page_admin():
+    page_head("Админ-панель", "Ученики, их прогресс и все запросы к помощнику.", crumbs=("Администратор",))
+    students = DB.students()
+    prompts = prompt_rows(students)
+    today = datetime.datetime.now(KZ_TZ).date()
+    active = {r["Логин"] for r in prompts if datetime.datetime.fromtimestamp(r["Когда"], KZ_TZ).date() == today}
+    with st.container(key="stats"):
+        stats = [("group", len(students), "Учеников", "#4F46E5", "#EEF2FF"),
+                 ("today", len(active), "Активны сегодня", "#059669", "#ECFDF5"),
+                 ("chat", len(prompts), "Запросов всего", "#7C3AED", "#F5F3FF"),
+                 ("block", sum(bool(r["Заблокирован"]) for r in prompts), "Заблокировано", "#BE123C", "#FFF1F2")]
+        for col, (i, n, l, fg, bg) in zip(st.columns(4), stats):
+            col.markdown(f'<div class="stat"><div class="ic" style="background:{bg}">{mi(i, 26, fg)}</div>'
+                         f'<div><div class="n">{n}</div><div class="l">{l}</div></div></div>', unsafe_allow_html=True)
+    if not DB.backend.persistent:
+        st.warning(f"Данные сейчас хранятся в: {DB.backend.label}. На Streamlit Cloud они пропадут при перезапуске "
+                   "сервера — добавьте в секреты DATA_GITHUB_TOKEN и DATA_GITHUB_REPO.", icon=":material/warning:")
+    if DB.error:
+        st.error(f"Последняя запись в хранилище не удалась: {DB.error}. Повторим автоматически.")
+    c1, c2 = st.columns([4, 1], vertical_alignment="center")
+    c1.caption(f"Хранилище: {DB.backend.label}. Изменения записываются раз в {sto.FLUSH_EVERY} с.")
+    if c2.button("Сохранить сейчас", icon=":material/save:", width="stretch"):
+        DB.flush()
+        st.toast("Сохранено" if not DB.error else DB.error)
+
+    t1, t2, t3 = st.tabs([":material/group: Ученики", ":material/forum: Запросы", ":material/person_search: Карточка ученика"])
+    with t1:
+        rows = student_rows(students)
+        if not rows:
+            mascot_says("Пока никто не зарегистрировался. Ученики создают аккаунт на стартовом экране.")
+        else:
+            grade = st.pills("Класс", ["Все", *pr.GRADES], default="Все", key="adm_grade")
+            rows = [r for r in rows if grade in (None, "Все") or r["Класс"] == grade]
+            st.dataframe(rows, width="stretch", hide_index=True)
+            st.download_button("Скачать таблицу (CSV)", csv_text(rows), "students.csv", "text/csv",
+                               icon=":material/download:")
+    with t2:
+        c1, c2, c3 = st.columns([2, 2, 3])
+        who = c1.multiselect("Ученик", sorted({r["Логин"] for r in prompts}), placeholder="Все ученики")
+        where = c2.multiselect("Раздел", sorted({r["Раздел"] for r in prompts}), placeholder="Все разделы")
+        q = c3.text_input("Поиск по тексту", placeholder="Например: баклуши").strip().lower()
+        only_bad = st.toggle("Только заблокированные (личные данные, слишком длинный текст)")
+        rows = [r | {"Когда": fmt_time(r["Когда"])} for r in prompts
+                if (not who or r["Логин"] in who) and (not where or r["Раздел"] in where)
+                and (not q or q in r["Запрос"].lower()) and (not only_bad or r["Заблокирован"])]
+        st.caption(f"Показано: {len(rows)} из {len(prompts)}")
+        st.dataframe(rows, width="stretch", hide_index=True, height=480)
+        st.download_button("Скачать запросы (CSV)", csv_text(rows), "prompts.csv", "text/csv",
+                           icon=":material/download:")
+    with t3:
+        if not students:
+            st.caption("Учеников пока нет.")
+        else:
+            by_login = {s[0]: s for s in students}
+            pick = st.selectbox("Ученик", sorted(by_login, key=lambda k: by_login[k][1]["name"]), key="adm_pick",
+                                format_func=lambda k: f"{by_login[k][1]['name']} ({k}, {by_login[k][1]['grade']})")
+            admin_student(*by_login[pick])
 
 
 PAGES = {"home": ("Главная", "home", page_home), "dict": ("Умный словарь", "translate", page_dictionary),
@@ -1237,9 +1472,13 @@ PAGES = {"home": ("Главная", "home", page_home), "dict": ("Умный с�
 MOBILE = {"home": "Главная", "dict": "Словарь", "chat": "ИИ-чат", "phrases": "Фразеологизмы", "mistakes": "Ошибки",
           "pictures": "Картинки", "speech": "Речь", "route": "Прогресс"}
 
+if ss.role == "admin":
+    PAGES = {"admin": ("Админ-панель", "admin_panel_settings", page_admin), **PAGES}
+    MOBILE = {"admin": "Админ", **MOBILE}
+
 if not ss.started:
     page_welcome()
-    save_storage()
+    sync_session()
     st.stop()
 
 with st.sidebar:
@@ -1248,13 +1487,13 @@ with st.sidebar:
     for pid, (label, icon, _) in PAGES.items():
         st.button(label, key="nav_" + pid, icon=f":material/{icon}:", width="stretch", on_click=go, args=(pid,),
                   type="primary" if ss.page == pid else "secondary")
-    st.markdown(f'<div class="side-foot"><div class="av">{mi("person", 20, "#fff")}</div><div><div class="n">{esc(ss.user)}</div>'
-                f'<div class="s">{esc(P["grade"] or "ученик")} · {esc(pr.level(P)[0].split(" · ")[0])}</div></div>'
+    st.markdown(f'<div class="side-foot"><div class="av">{mi("person", 20, "#fff")}</div><div><div class="n">{esc(P["name"] or ss.user)}</div>'
+                f'<div class="s">{esc(P["grade"] or "ученик")} · {esc(pr.level(P)[0].split(" · ")[0]) if ss.role == "student" else "админ"}</div></div>'
                 f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
-    st.button("Сменить ученика", key="logout", icon=":material/logout:", width="stretch", on_click=log_out)
+    st.button("Выйти", key="logout", icon=":material/logout:", width="stretch", on_click=log_out)
 
 st.markdown(f'<div class="mhead"><div class="brand" style="border:none;padding:0;margin:0"><div class="logo" style="width:38px;height:38px">{LOGO}</div>'
-            f'<div><b>СӨЗ КӨПІРІ</b><span>{esc(ss.user)} · {esc(P["grade"] or "ученик")}</span></div></div>'
+            f'<div><b>СӨЗ КӨПІРІ</b><span>{esc(P["name"] or ss.user)} · {esc(P["grade"] or "ученик")}</span></div></div>'
             f'<div class="xp">{mi("star", 16)} {P["xp"]}</div></div>', unsafe_allow_html=True)
 with st.container(key="mnav"):
     for col, (pid, label) in zip(st.columns(len(MOBILE)), MOBILE.items()):
@@ -1273,4 +1512,5 @@ with st.container(key="topbar"):
 PAGES.get(ss.page, PAGES["home"])[2]()
 st.markdown('<div class="note">СӨЗ КӨПІРІ — учебный прототип. ИИ может ошибаться: проверяй ответы с учителем. '
             'Не вводи личные данные.</div>', unsafe_allow_html=True)
-save_storage()
+save_progress()
+sync_session()
