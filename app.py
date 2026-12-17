@@ -9,6 +9,7 @@ import io
 import json
 import os
 import random
+import re
 import sys
 
 import requests
@@ -1375,10 +1376,12 @@ VERDICTS = {"copy": "Почти копия", "similar": "Частично", "ok"
 
 
 def work_rows(works):
-    rows = [{"Когда": w["time"], "Логин": login, "Имя": user["name"], "Класс": user["grade"],
-             "Раздел": SECTION_NAMES.get(w["section"], w["section"]), "Задание": w["task"], "Ответ": w["text"],
+    rows = [{"Когда": w["time"], "Логин": login, "Имя": user["name"],
+             "Раздел": SECTION_NAMES.get(w["section"], w["section"]),
              "Совпадение, %": round(w["score"] * 100), "Вывод": VERDICTS[originality.verdict(w["score"])],
-             "Источник": (f"ученик {w['who']}" if w["who"] else w["source"]) if w["score"] else "—"}
+             "Источник": (f"ученик {w['who']}" if w["who"] else re.sub(r"^примером к \S+ ", "пример: ", w["source"]))
+             if w["score"] else "—",
+             "Ответ": w["text"], "Задание": w["task"]}
             for login, user, w in works]
     return sorted(rows, key=lambda r: -r["Когда"])
 
@@ -1421,7 +1424,7 @@ def admin_student(login, user, p, prompts, works=()):
                       for e in reversed(p["exercises"])], width="stretch", hide_index=True, height=240)
     st.markdown("**Антиплагиат: ответы ученика**")
     if works:
-        st.dataframe([{k: v for k, v in r.items() if k not in ("Логин", "Имя", "Класс")} | {"Когда": fmt_time(r["Когда"])}
+        st.dataframe([{k: v for k, v in r.items() if k not in ("Логин", "Имя")} | {"Когда": fmt_time(r["Когда"])}
                       for r in work_rows(works)], width="stretch", hide_index=True, height=240)
     else:
         st.caption("Письменных ответов пока нет.")
@@ -1522,9 +1525,12 @@ def page_admin():
         rows = [r | {"Когда": fmt_time(r["Когда"])} for r in rows
                 if (not who or r["Логин"] in who) and (not kinds or r["Вывод"] in kinds)]
         st.caption(f"Показано: {len(rows)} из {len(works)}")
-        st.dataframe(rows, width="stretch", hide_index=True, height=480,
+        st.dataframe(rows, width="stretch", hide_index=True, height=min(480, 38 + 35 * max(len(rows), 1)),
                      column_config={"Совпадение, %": st.column_config.ProgressColumn(min_value=0, max_value=100,
-                                                                                    format="%d %%")})
+                                                                                    format="%d %%", width=130),
+                                    "Вывод": st.column_config.TextColumn(width=140),
+                                    "Ответ": st.column_config.TextColumn(width="large"),
+                                    "Задание": st.column_config.TextColumn(width="medium")})
         st.download_button("Скачать отчёт (CSV)", csv_text(rows), "originality.csv", "text/csv",
                            icon=":material/download:")
 
