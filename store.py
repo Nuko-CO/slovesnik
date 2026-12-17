@@ -21,6 +21,7 @@ import requests
 
 FLUSH_EVERY = 30
 MAX_PROMPTS = 300
+MAX_WORKS = 200
 MAX_SESSIONS = 5
 _LOGIN = re.compile(r"[a-z0-9_]{3,20}")
 
@@ -225,6 +226,31 @@ class Store:
             prompts.append({"time": int(time.time()), "section": section, "text": text[:600], "blocked": blocked})
             del prompts[:-MAX_PROMPTS]
             self._touch("progress.json")
+
+    def log_work(self, login, section, task, text, check):
+        """Ответ ученика на задание и результат антиплагиата; повтор того же ответа не дублируется."""
+        with self.lock:
+            if login not in self.users:
+                return
+            works = self.data.setdefault(login, {"progress": None, "prompts": []}).setdefault("works", [])
+            if works and works[-1]["task"] == task and works[-1]["text"] == text[:600]:
+                return
+            works.append({"time": int(time.time()), "section": section, "task": task, "text": text[:600],
+                          "score": check["score"], "source": check["source"], "who": check["who"]})
+            del works[:-MAX_WORKS]
+            self._touch("progress.json")
+
+    def works_of_others(self, login):
+        """Ответы всех учеников, кроме login: [(логин, текст)] — источники для антиплагиата."""
+        with self.lock:
+            return [(other, w["text"]) for other, entry in self.data.items() if other != login
+                    for w in entry.get("works", [])]
+
+    def works(self):
+        """Все ответы для админ-панели: [(логин, учётная запись без секретов, ответ)]."""
+        with self.lock:
+            return [(login, {"name": user["name"], "grade": user["grade"]}, dict(w))
+                    for login, user in self.users.items() for w in self.data.get(login, {}).get("works", [])]
 
     def students(self):
         """Снимок для админ-панели: [(логин, учётная запись без секретов, прогресс, запросы)]."""

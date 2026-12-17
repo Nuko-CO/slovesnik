@@ -20,6 +20,7 @@ import brain
 import guard
 import images
 import kb
+import originality
 import progress as pr
 import store as sto
 from llm import LLMError
@@ -27,7 +28,7 @@ from llm import LLMError
 
 # После git pull сервер перезапускает только app.py, а импортированные модули остаются старыми в памяти —
 # перечитываем те, чей файл изменился.
-for _mod in (sys.modules["llm"], guard, kb, brain, images, pr, sto):
+for _mod in (sys.modules["llm"], guard, kb, originality, brain, images, pr, sto):
     _mtime = os.path.getmtime(_mod.__file__)
     if getattr(_mod, "_loaded_mtime", None) != _mtime:
         importlib.reload(_mod)
@@ -273,6 +274,8 @@ def get_store():
 
 
 DB = get_store()
+if type(DB) is not sto.Store:
+    DB.__class__ = sto.Store
 ADMIN_LOGIN = secret("ADMIN_LOGIN", "admin").lower()
 
 
@@ -411,6 +414,23 @@ def safe_input(text):
     if err:
         st.warning(err)
     return err is None
+
+
+def original_enough(text, section, task, extra=()):
+    """Антиплагиат до проверки ИИ: почти дословная копия не проверяется и не приносит баллов."""
+    others = [("ответом другого ученика", t, who) for who, t in DB.works_of_others(ss.user)] if ss.role == "student" else []
+    res = originality.check(text, [(label, t, "") for label, t in extra] + others, allowed=task)
+    if ss.role == "student":
+        DB.log_work(ss.user, section, task, text, res)
+    kind = originality.verdict(res["score"])
+    if kind == "copy":
+        st.warning(f"Ответ почти дословно совпадает с {res['source']}. Напиши своими словами — "
+                   "так слово запомнится лучше, и за ответ будут баллы.", icon=":material/content_copy:")
+        return False
+    if kind == "similar":
+        st.info(f"Часть ответа совпадает с {res['source']} ({round(res['score'] * 100)} %). "
+                "Попробуй в следующий раз сказать по-своему.", icon=":material/content_copy:")
+    return True
 
 
 def msg_actions(text):
@@ -841,8 +861,11 @@ def page_dictionary():
     with st.expander("Составь своё предложение — ИИ проверит", icon=":material/edit_note:"):
         text = st.text_area("Предложение", key="mine_" + key, label_visibility="collapsed", height=80,
                             placeholder=f"Предложение со словом «{word}»")
-        if st.button("Проверить предложение", type="primary", key="mine_btn") and safe_input(text):
-            res = ai(brain.check_text, text, task=f"Составить предложение со словом «{word}»", word=word)
+        task = f"Составить предложение со словом «{word}»"
+        shown = [(f"примером к слову «{word}»", e) for e in [card["example"], *ss.get("ex_" + word, [])]]
+        if (st.button("Проверить предложение", type="primary", key="mine_btn") and safe_input(text)
+                and original_enough(text, "dictionary", task, shown)):
+            res = ai(brain.check_text, text, task=task, word=word)
             if res:
                 ss["mine_res_" + key] = (text, res)
                 pr.answer_word(P, word, res["score"] >= 4)
@@ -886,7 +909,8 @@ def phrase_detail(name):
     with t2:
         st.write(f"Придумай ситуацию и составь предложение с выражением **«{name}»**.")
         text = st.text_area("Предложение", key="ph_" + name, label_visibility="collapsed", height=80)
-        if st.button("Проверить", type="primary", key="ph_btn") and safe_input(text):
+        if (st.button("Проверить", type="primary", key="ph_btn") and safe_input(text)
+                and original_enough(text, "phrases", f"Составить предложение с фразеологизмом «{name}»")):
             res = ai(brain.check_text, text, task=f"Составить предложение с фразеологизмом «{name}» "
                                                   f"(значение: {p['meaning']}) и употребить его к месту")
             if res:
@@ -1094,7 +1118,8 @@ def page_speech():
 <div class="example"><span class="lbl">Задание:</span> {esc(task)}</div></div></div>""", unsafe_allow_html=True)
     key = f"sp_{si}_{li}_{word}"
     text = st.text_area("Твой ответ", key=key, height=140 if li >= 3 else 90, placeholder="Напиши свой ответ здесь…")
-    if st.button("Проверить ответ", type="primary", icon=":material/task_alt:") and safe_input(text):
+    if (st.button("Проверить ответ", type="primary", icon=":material/task_alt:") and safe_input(text)
+            and original_enough(text, "speech", f"{s['title']}. {task}")):
         res = ai(brain.check_text, text, task=f"{s['context']} {task}", word=word if li == 0 else None)
         if res:
             ss[key + "_res"] = (text, res)
@@ -1346,6 +1371,18 @@ def prompt_rows(students):
     return sorted(rows, key=lambda r: -r["Когда"])
 
 
+VERDICTS = {"copy": "Почти копия", "similar": "Частично", "ok": "Своими словами"}
+
+
+def work_rows(works):
+    rows = [{"Когда": w["time"], "Логин": login, "Имя": user["name"], "Класс": user["grade"],
+             "Раздел": SECTION_NAMES.get(w["section"], w["section"]), "Задание": w["task"], "Ответ": w["text"],
+             "Совпадение, %": round(w["score"] * 100), "Вывод": VERDICTS[originality.verdict(w["score"])],
+             "Источник": (f"ученик {w['who']}" if w["who"] else w["source"]) if w["score"] else "—"}
+            for login, user, w in works]
+    return sorted(rows, key=lambda r: -r["Когда"])
+
+
 def csv_text(rows):
     buf = io.StringIO()
     if rows:
@@ -1355,7 +1392,7 @@ def csv_text(rows):
     return "\ufeff" + buf.getvalue()
 
 
-def admin_student(login, user, p, prompts):
+def admin_student(login, user, p, prompts, works=()):
     p = p or pr.new()
     name, nxt = pr.level(p)
     st.markdown(f"#### {esc(user['name'])} · {esc(user['grade'])} · логин `{login}`")
@@ -1382,6 +1419,12 @@ def admin_student(login, user, p, prompts):
         st.dataframe([{"Раздел": SECTION_NAMES.get(e["section"], e["section"]), "Задание": e["title"],
                        "Баллы": f"{e['score']} / {e['max']}", "Когда": fmt_time(e.get("time"))}
                       for e in reversed(p["exercises"])], width="stretch", hide_index=True, height=240)
+    st.markdown("**Антиплагиат: ответы ученика**")
+    if works:
+        st.dataframe([{k: v for k, v in r.items() if k not in ("Логин", "Имя", "Класс")} | {"Когда": fmt_time(r["Когда"])}
+                      for r in work_rows(works)], width="stretch", hide_index=True, height=240)
+    else:
+        st.caption("Письменных ответов пока нет.")
     st.markdown("**Запросы ученика**")
     if prompts:
         st.dataframe([{"Когда": fmt_time(q["time"]), "Раздел": PAGE_NAMES.get(q["section"], q["section"]),
@@ -1412,6 +1455,7 @@ def page_admin():
     page_head("Админ-панель", "Ученики, их прогресс и все запросы к помощнику.", crumbs=("Администратор",))
     students = DB.students()
     prompts = prompt_rows(students)
+    works = DB.works()
     today = datetime.datetime.now(KZ_TZ).date()
     active = {r["Логин"] for r in prompts if datetime.datetime.fromtimestamp(r["Когда"], KZ_TZ).date() == today}
     with st.container(key="stats"):
@@ -1433,7 +1477,8 @@ def page_admin():
         DB.flush()
         st.toast("Сохранено" if not DB.error else DB.error)
 
-    t1, t2, t3 = st.tabs([":material/group: Ученики", ":material/forum: Запросы", ":material/person_search: Карточка ученика"])
+    t1, t2, t4, t3 = st.tabs([":material/group: Ученики", ":material/forum: Запросы", ":material/plagiarism: Антиплагиат",
+                              ":material/person_search: Карточка ученика"])
     with t1:
         rows = student_rows(students)
         if not rows:
@@ -1464,7 +1509,24 @@ def page_admin():
             by_login = {s[0]: s for s in students}
             pick = st.selectbox("Ученик", sorted(by_login, key=lambda k: by_login[k][1]["name"]), key="adm_pick",
                                 format_func=lambda k: f"{by_login[k][1]['name']} ({k}, {by_login[k][1]['grade']})")
-            admin_student(*by_login[pick])
+            admin_student(*by_login[pick], [w for w in works if w[0] == pick])
+    with t4:
+        st.caption(f"Каждый письменный ответ (своё предложение, фразеологизм, «Собери свою речь») сравнивается с примерами "
+                   f"из базы, примерами, которые ученик видел, и ответами других учеников. От {round(originality.COPY * 100)} % "
+                   "совпадения ответ не проверяется ИИ и не даёт баллов; ученик видит просьбу написать своими словами.")
+        rows = work_rows(works)
+        c1, c2 = st.columns([2, 3])
+        who = c1.multiselect("Ученик", sorted({r["Логин"] for r in rows}), placeholder="Все ученики", key="pl_who")
+        kinds = c2.pills("Вывод", list(VERDICTS.values()), selection_mode="multi",
+                         default=[VERDICTS["copy"], VERDICTS["similar"]], key="pl_kind")
+        rows = [r | {"Когда": fmt_time(r["Когда"])} for r in rows
+                if (not who or r["Логин"] in who) and (not kinds or r["Вывод"] in kinds)]
+        st.caption(f"Показано: {len(rows)} из {len(works)}")
+        st.dataframe(rows, width="stretch", hide_index=True, height=480,
+                     column_config={"Совпадение, %": st.column_config.ProgressColumn(min_value=0, max_value=100,
+                                                                                    format="%d %%")})
+        st.download_button("Скачать отчёт (CSV)", csv_text(rows), "originality.csv", "text/csv",
+                           icon=":material/download:")
 
 
 PAGES = {"home": ("Главная", "home", page_home), "dict": ("Умный словарь", "translate", page_dictionary),
